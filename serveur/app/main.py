@@ -1,37 +1,23 @@
-import os
+import threading
+import time
+from contextlib import asynccontextmanager
 from datetime import datetime
-from pathlib import Path
 from typing import Any
 
-from dotenv import load_dotenv
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from sqlalchemy import JSON, DateTime, String, create_engine, func, select
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
-from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
+from sqlalchemy.orm import Session
 
-load_dotenv()
+from .catalogue import charger_messages, charger_regles, rendre
+from .db import RACINE, Alerte, Base, Evenement, FabriqueSession, moteur_sql
+from .moteur import cycle
+from .notification import notifier
 
-RACINE = Path(__file__).resolve().parents[2]
-moteur = create_engine(os.environ["DATABASE_URL"], pool_pre_ping=True)
-FabriqueSession = sessionmaker(bind=moteur)
-
-
-class Base(DeclarativeBase):
-    pass
-
-
-class Evenement(Base):
-    __tablename__ = "evenements"
-
-    id_evenement: Mapped[str] = mapped_column(String(80), primary_key=True)
-    agent_id: Mapped[str] = mapped_column(String(64), index=True)
-    horodatage: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
-    recu_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    source: Mapped[str] = mapped_column(String(32))
-    code: Mapped[str] = mapped_column(String(32))
-    champs: Mapped[dict] = mapped_column(JSON, default=dict)
+REGLES = charger_regles()
+MESSAGES = charger_messages()
 
 
 class EvenementEntree(BaseModel):
@@ -52,8 +38,42 @@ def obtenir_session():
         yield session
 
 
-app = FastAPI(title="Orbit", version="0.2")
-Base.metadata.create_all(moteur)
+def boucle_moteur():
+    while True:
+        try:
+            with FabriqueSession() as session:
+                nouvelles = cycle(session, REGLES)
+                if nouvelles and notifier():
+                    for alerte in nouvelles:
+                        alerte.notifiee = True
+                    session.commit()
+        except Exception as erreur:
+            print("Erreur du moteur :", type(erreur).__name__, erreur)
+        time.sleep(5)
+
+
+@asynccontextmanager
+async def cycle_de_vie(application):
+    Base.metadata.create_all(moteur_sql)
+    fil = threading.Thread(target=boucle_moteur, daemon=True)
+    fil.start()
+    yield
+
+
+app = FastAPI(title="Orbit serveur", version="0.3", lifespan=cycle_de_vie)
+
+
+def presenter(alerte):
+    return {
+        "id": alerte.id,
+        "regle_id": alerte.regle_id,
+        "agent_id": alerte.agent_id,
+        "gravite": alerte.gravite,
+        "statut": alerte.statut,
+        "creee_le": alerte.creee_le.isoformat(),
+        "parametres": alerte.parametres,
+        "rendu": rendre(alerte.regle_id, alerte.parametres, MESSAGES),
+    }
 
 
 @app.post("/evenements")
@@ -90,6 +110,28 @@ def lister(limite: int = 50, session: Session = Depends(obtenir_session)):
         }
         for e in lignes
     ]
+
+
+@app.get("/alertes")
+def lister_alertes(limite: int = 50, session: Session = Depends(obtenir_session)):
+    limite = max(1, min(limite, 200))
+    requete = select(Alerte).order_by(Alerte.creee_le.desc()).limit(limite)
+    return [presenter(a) for a in session.execute(requete).scalars().all()]
+
+
+@app.get("/alertes/{alerte_id}")
+def detail_alerte(alerte_id: int, session: Session = Depends(obtenir_session)):
+    alerte = session.get(Alerte, alerte_id)
+    if alerte is None:
+        raise HTTPException(status_code=404, detail="Alerte introuvable")
+    resultat = presenter(alerte)
+    ids = alerte.evenements_lies or []
+    lignes = session.execute(select(Evenement).where(Evenement.id_evenement.in_(ids))).scalars().all()
+    resultat["evenements"] = [
+        {"id_evenement": e.id_evenement, "horodatage": e.horodatage.isoformat(), "champs": e.champs}
+        for e in sorted(lignes, key=lambda e: e.horodatage)
+    ]
+    return resultat
 
 
 @app.get("/sante")

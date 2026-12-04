@@ -47,7 +47,7 @@ def collecter(dernier_id, depuis_minutes):
 
 
 def convertir(brut):
-    cles = ("compte", "type_connexion", "ip_source", "port", "station", "statut", "sous_statut", "processus")
+    cles = ("machine", "compte", "type_connexion", "ip_source", "port", "station", "statut", "sous_statut", "processus")
     return {
         "id_evenement": f"{AGENT_ID}-{brut['record_id']}",
         "agent_id": AGENT_ID,

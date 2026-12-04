@@ -1,6 +1,6 @@
-# Orbit — Contrat de données v1.0 (Jalon 2)
+# Orbit — Contrat de données v1.1 (Jalon 3)
 
-Ce document définit le format d’échange entre l’agent Windows (`agent/`) et l’API d’ingestion (`serveur/`). Toute modification doit être relue par le chef technique (Rôle 1).
+Ce document définit le format d’échange entre l’agent Windows (`agent/`), l’API d’ingestion (`serveur/`) et le dashboard (`dashboard/`). Toute modification doit être relue par le chef technique (Rôle 1).
 
 ## 1. Envoi d’un lot d’événements (`POST /evenements`)
 
@@ -16,6 +16,7 @@ Ce document définit le format d’échange entre l’agent Windows (`agent/`) e
       "source": "securite_windows",
       "code": "4625",
       "champs": {
+        "machine": "PC-COMPTA",
         "compte": "labo_test",
         "type_connexion": "3",
         "ip_source": "127.0.0.1",
@@ -35,12 +36,12 @@ Ce document définit le format d’échange entre l’agent Windows (`agent/`) e
 | Champ | Type | Obligatoire | Contraintes / Remarques |
 | --- | --- | --- | --- |
 | `evenements` | Liste | Oui | Maximum 500 événements par lot |
-| `id_evenement` | Chaîne | Oui | 3 à 80 caractères. Format : `<agent_id>-<record_id>`. Sert de clé primaire pour éviter les doublons |
+| `id_evenement` | Chaîne | Oui | 3 à 80 caractères. Format : `<agent_id>-<record_id>`. Clé primaire anti-doublon |
 | `agent_id` | Chaîne | Oui | 1 à 64 caractères. Identifiant de la machine surveillée |
 | `horodatage` | Date ISO 8601 (UTC) | Oui | Moment où l’événement s’est produit sur Windows |
-| `source` | Chaîne | Oui | Max 32 caractères. Au Jalon 2 : `securite_windows` |
-| `code` | Chaîne | Oui | Max 32 caractères. Au Jalon 2 : `"4625"` |
-| `champs` | Objet JSON | Oui | Détails techniques utiles (jamais de mot de passe ni de contenu de fichier) |
+| `source` | Chaîne | Oui | Max 32 caractères (`securite_windows`) |
+| `code` | Chaîne | Oui | Max 32 caractères (`"4625"`) |
+| `champs` | Objet JSON | Oui | Détails techniques utiles (inclut `machine` depuis v1.1) |
 
 ### Réponse de l’API (`200 OK`)
 
@@ -51,32 +52,51 @@ Ce document définit le format d’échange entre l’agent Windows (`agent/`) e
 }
 ```
 
-- `recus` : nombre d’événements présents dans le lot envoyé.
-- `nouveaux` : nombre d’événements réellement insérés en base (les doublons sur `id_evenement` sont ignorés silencieusement).
-
 ## 2. Champs spécifiques à l’événement `4625`
 
-| Clé dans `champs` | Champ XML Windows | Signification |
+| Clé dans `champs` | Origine Windows | Signification |
 | --- | --- | --- |
+| `machine` | `$env:COMPUTERNAME` | Nom réel du poste Windows (ajouté en v1.1) |
 | `compte` | `TargetUserName` | Nom du compte ciblé |
 | `type_connexion` | `LogonType` | Type de connexion (`3` pour réseau/partage SMB) |
-| `ip_source` | `IpAddress` | Adresse IP source (peut valoir `-`, `127.0.0.1` ou `::1` en test local) |
+| `ip_source` | `IpAddress` | Adresse IP source (`-`, `127.0.0.1` ou `::1` en test local) |
 | `port` | `IpPort` | Port source |
 | `station` | `WorkstationName` | Nom du poste émetteur |
 | `statut` | `Status` | Code d’erreur principal NTSTATUS |
 | `sous_statut` | `SubStatus` | Code précis (`0xC000006A` = mauvais mot de passe, `0xC0000234` = compte verrouillé) |
 | `processus` | `ProcessName` | Processus à l’origine de la demande |
 
-## 3. Consultation des événements (`GET /evenements`)
+## 3. Alertes (`GET /alertes` et `GET /alertes/{id}`)
 
-- Paramètre optionnel : `limite` (entier, `50` par défaut, borné entre `1` et `200`).
-- Retourne une liste JSON triée par `horodatage` décroissant, incluant `recu_le` (horodatage d’enregistrement côté PostgreSQL).
+### Format d’une alerte (`GET /alertes`)
+
+```json
+{
+  "id": 1,
+  "regle_id": "auth-bruteforce-01",
+  "agent_id": "pme-test-01",
+  "gravite": "haute",
+  "statut": "nouvelle",
+  "creee_le": "2026-12-04T13:53:48.123456+00:00",
+  "parametres": {
+    "machine": "PC-COMPTA",
+    "nombre": 5,
+    "duree": 25,
+    "ip_source": "::1",
+    "compte": "labo_test",
+    "dernier_evenement": "2026-12-04T13:53:42+00:00"
+  },
+  "rendu": {
+    "titre": "Tentatives de connexion répétées",
+    "message": "PC-COMPTA : 5 tentatives de connexion échouées en 25 secondes depuis l'adresse ::1, sur le compte « labo_test ».",
+    "explication": "Quelqu'un essaie de deviner un mot de passe.",
+    "conseil": "Bloquer l'adresse et changer le mot de passe du compte visé."
+  }
+}
+```
+
+- `GET /alertes/{id}` renvoie le même objet complété par `"evenements": [...]` (la liste triée des événements liés).
 
 ## 4. État de santé (`GET /sante`)
 
 - Retourne `{"etat": "ok"}`.
-
-## 5. Notes pour le Jalon 3 (sécurité & moteur de règles)
-
-- Les en-têtes d’authentification (`X-Agent-Id`, `X-Horodatage`, `X-Nonce`, `X-Signature`) seront ajoutés en v2.0. `X-Horodatage` devra correspondre à l’heure d’envoi HTTP afin de ne pas bloquer la vidange du tampon après coupure réseau.
-- Le moteur de règles devra filtrer les valeurs non bloquables dans `ip_source` (`-`, `127.0.0.1`, `::1`).
