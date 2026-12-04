@@ -28,6 +28,7 @@ $liste = foreach ($e in ($evenements | Sort-Object RecordId)) {
         record_id      = [long]$e.RecordId
         horodatage     = $e.TimeCreated.ToUniversalTime().ToString("o")
         code           = [string]$e.Id
+        machine        = $env:COMPUTERNAME
         compte         = $c['TargetUserName']
         type_connexion = $c['LogonType']
         ip_source      = $c['IpAddress']

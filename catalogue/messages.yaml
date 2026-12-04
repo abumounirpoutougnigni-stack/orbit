@@ -1,0 +1,5 @@
+auth-bruteforce-01:
+  titre: "Tentatives de connexion répétées"
+  message: "{machine} : {nombre} tentative{s} de connexion échouée{s} en {duree} seconde{s_duree} depuis {origine}, sur le compte « {compte} »."
+  explication: "Quelqu'un essaie de deviner un mot de passe."
+  conseil: "Bloquer l'adresse et changer le mot de passe du compte visé."

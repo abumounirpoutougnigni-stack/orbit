@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orbit : alertes</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 1rem; max-width: 60rem; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border-bottom: 1px solid #ccc; padding: .5rem; text-align: left; font-size: .95rem; }
+  tr.ligne { cursor: pointer; }
+  tr.ligne:hover { background: #f5f5f5; }
+  .gravite { font-weight: 600; }
+  .gravite-critique { color: #b00020; }
+  .gravite-haute { color: #c25a00; }
+  .gravite-moyenne { color: #8a6d00; }
+  #detail { margin-top: 1rem; padding: 1rem; border: 1px solid #ccc; border-radius: .5rem; }
+  #etat { color: #555; }
+  pre { overflow-x: auto; font-size: .85rem; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Orbit — Alertes</h1>
+  <a href="/">Journal des événements</a>
+</header>
+<p id="etat">Chargement…</p>
+<table>
+  <thead><tr><th>Date (UTC)</th><th>Gravité</th><th>Alerte</th><th>Machine</th></tr></thead>
+  <tbody id="corps"></tbody>
+</table>
+<div id="detail" hidden></div>
+<script>
+function cellule(texte, classe) {
+  const td = document.createElement("td");
+  td.textContent = texte;
+  if (classe) td.className = classe;
+  return td;
+}
+
+function paragraphe(libelle, texte) {
+  const p = document.createElement("p");
+  const fort = document.createElement("strong");
+  fort.textContent = libelle + " ";
+  p.appendChild(fort);
+  p.appendChild(document.createTextNode(texte));
+  return p;
+}
+
+async function ouvrir(id) {
+  const bloc = document.getElementById("detail");
+  const reponse = await fetch("/alertes/" + id);
+  if (!reponse.ok) { bloc.hidden = false; bloc.textContent = "Alerte introuvable."; return; }
+  const a = await reponse.json();
+  bloc.replaceChildren();
+  const titre = document.createElement("h2");
+  titre.textContent = a.rendu.titre;
+  bloc.appendChild(titre);
+  bloc.appendChild(paragraphe("Que s'est-il passé ?", a.rendu.message));
+  bloc.appendChild(paragraphe("Pourquoi c'est important :", a.rendu.explication));
+  bloc.appendChild(paragraphe("Que faire :", a.rendu.conseil));
+  const details = document.createElement("details");
+  const resume = document.createElement("summary");
+  resume.textContent = "Détails techniques (" + a.evenements.length + " événements)";
+  details.appendChild(resume);
+  for (const e of a.evenements) {
+    const ligne = document.createElement("pre");
+    ligne.textContent = e.horodatage + "  " + JSON.stringify(e.champs);
+    details.appendChild(ligne);
+  }
+  bloc.appendChild(details);
+  bloc.hidden = false;
+}
+
+async function charger() {
+  const etat = document.getElementById("etat");
+  try {
+    const reponse = await fetch("/alertes?limite=50");
+    if (!reponse.ok) throw new Error("HTTP " + reponse.status);
+    const alertes = await reponse.json();
+    const corps = document.getElementById("corps");
+    corps.replaceChildren();
+    for (const a of alertes) {
+      const ligne = document.createElement("tr");
+      ligne.className = "ligne";
+      ligne.addEventListener("click", () => ouvrir(a.id));
+      ligne.appendChild(cellule(a.creee_le.replace("T", " ").slice(0, 19)));
+      ligne.appendChild(cellule(a.gravite, "gravite gravite-" + a.gravite));
+      ligne.appendChild(cellule(a.rendu.titre));
+      ligne.appendChild(cellule(a.parametres.machine || a.agent_id));
+      corps.appendChild(ligne);
+    }
+    etat.textContent = alertes.length + " alerte(s), mis à jour à " + new Date().toLocaleTimeString("fr-FR");
+  } catch (erreur) {
+    etat.textContent = "Impossible de joindre le serveur : " + erreur.message;
+  }
+}
+
+charger();
+setInterval(charger, 5000);
+</script>
+</body>
+</html>

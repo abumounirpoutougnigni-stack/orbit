@@ -1,0 +1,9 @@
+id: auth-bruteforce-01
+titre: Tentatives de connexion répétées
+code: 4625
+gravite: haute
+seuil: 5
+fenetre_secondes: 60
+anti_repetition_secondes: 600
+mitre: T1110
+action_proposee: bloquer_ip
