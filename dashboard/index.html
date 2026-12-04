@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Orbit — Contrôle des événements</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --ok: #22c55e;
+      --err: #ef4444;
+      --accent: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.4;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.25rem;
+    }
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+    .badge.ok { color: var(--ok); border-color: var(--ok); }
+    .badge.err { color: var(--err); border-color: var(--err); }
+    button {
+      background: var(--accent);
+      color: #0f172a;
+      border: none;
+      border-radius: 6px;
+      padding: 7px 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { opacity: 0.9; }
+    .meta {
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin-bottom: 12px;
+    }
+    .table-wrap {
+      overflow-x: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+      min-width: 720px;
+    }
+    th, td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    th {
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    tr:last-child td { border-bottom: none; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.85rem; }
+    .empty {
+      text-align: center;
+      color: var(--muted);
+      padding: 24px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Orbit — Journal des événements (Jalon 2)</h1>
+    <div class="controls">
+      <span id="etat-serveur" class="badge">Vérification...</span>
+      <button id="btn-rafraichir" type="button">Rafraîchir</button>
+    </div>
+  </header>
+
+  <div class="meta">
+    <span id="resume">Chargement...</span> · Rafraîchissement automatique toutes les 5 s
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Horodatage (Windows)</th>
+          <th>Reçu le (API)</th>
+          <th>Délai</th>
+          <th>Machine</th>
+          <th>Code</th>
+          <th>Compte</th>
+          <th>Type</th>
+          <th>IP source</th>
+          <th>Sous-statut</th>
+        </tr>
+      </thead>
+      <tbody id="corps-tableau">
+        <tr><td colspan="9" class="empty">Chargement des événements...</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <script>
+    const corps = document.getElementById("corps-tableau");
+    const etatEl = document.getElementById("etat-serveur");
+    const resumeEl = document.getElementById("resume");
+    const btn = document.getElementById("btn-rafraichir");
+
+    function formaterDate(iso) {
+      if (!iso) return "-";
+      const d = new Date(iso);
+      return Number.isNaN(d.getTime()) ? iso : d.toLocaleString("fr-FR");
+    }
+
+    function calculerDelai(horodatage, recuLe) {
+      if (!horodatage || !recuLe) return "-";
+      const t1 = Date.parse(horodatage);
+      const t2 = Date.parse(recuLe);
+      if (Number.isNaN(t1) || Number.isNaN(t2)) return "-";
+      const sec = Math.max(0, (t2 - t1) / 1000);
+      return sec.toFixed(1) + " s";
+    }
+
+    function cellule(texte, classe) {
+      const td = document.createElement("td");
+      if (classe) td.className = classe;
+      td.textContent = texte ?? "-";
+      return td;
+    }
+
+    async function verifierSante() {
+      try {
+        const res = await fetch("/sante");
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        etatEl.textContent = data.etat === "ok" ? "Serveur OK" : "Serveur dégradé";
+        etatEl.className = data.etat === "ok" ? "badge ok" : "badge err";
+      } catch {
+        etatEl.textContent = "Serveur hors ligne";
+        etatEl.className = "badge err";
+      }
+    }
+
+    async function chargerEvenements() {
+      try {
+        const res = await fetch("/evenements?limite=50");
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const liste = await res.json();
+
+        corps.replaceChildren();
+        if (!liste.length) {
+          const tr = document.createElement("tr");
+          const td = document.createElement("td");
+          td.colSpan = 9;
+          td.className = "empty";
+          td.textContent = "Aucun événement enregistré pour l’instant.";
+          tr.appendChild(td);
+          corps.appendChild(tr);
+          resumeEl.textContent = "0 événement affiché";
+          return;
+        }
+
+        for (const ev of liste) {
+          const c = ev.champs || {};
+          const tr = document.createElement("tr");
+          tr.appendChild(cellule(formaterDate(ev.horodatage)));
+          tr.appendChild(cellule(formaterDate(ev.recu_le)));
+          tr.appendChild(cellule(calculerDelai(ev.horodatage, ev.recu_le), "mono"));
+          tr.appendChild(cellule(ev.agent_id, "mono"));
+          tr.appendChild(cellule(ev.code, "mono"));
+          tr.appendChild(cellule(c.compte));
+          tr.appendChild(cellule(c.type_connexion, "mono"));
+          tr.appendChild(cellule(c.ip_source, "mono"));
+          tr.appendChild(cellule(c.sous_statut, "mono"));
+          corps.appendChild(tr);
+        }
+
+        resumeEl.textContent = liste.length + " dernier(s) événement(s) affiché(s) — mis à jour à " + new Date().toLocaleTimeString("fr-FR");
+      } catch {
+        resumeEl.textContent = "Erreur lors du chargement des événements.";
+      }
+    }
+
+    async function toutRafraichir() {
+      await Promise.all([verifierSante(), chargerEvenements()]);
+    }
+
+    btn.addEventListener("click", toutRafraichir);
+    toutRafraichir();
+    setInterval(toutRafraichir, 5000);
+  </script>
+</body>
+</html>
