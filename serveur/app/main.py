@@ -4,17 +4,21 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from typing import Any
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
+from .acces import routeur as routeur_acces
+from .acces import utilisateur_connecte
 from .catalogue import charger_messages, charger_regles, rendre
-from .db import RACINE, Alerte, Base, Evenement, FabriqueSession, moteur_sql
+from .db import RACINE, Agent, Alerte, Base, Evenement, FabriqueSession, Utilisateur, moteur_sql
+from .enrolement import routeur as routeur_enrolement
 from .moteur import cycle
 from .notification import notifier
+from .protocole import agent_authentifie, purger_nonces
 
 REGLES = charger_regles()
 MESSAGES = charger_messages()
@@ -42,6 +46,7 @@ def boucle_moteur():
     while True:
         try:
             with FabriqueSession() as session:
+                purger_nonces(session)
                 nouvelles = cycle(session, REGLES)
                 if nouvelles and notifier():
                     for alerte in nouvelles:
@@ -60,7 +65,31 @@ async def cycle_de_vie(application):
     yield
 
 
-app = FastAPI(title="Orbit serveur", version="0.3", lifespan=cycle_de_vie)
+app = FastAPI(
+    title="Orbit serveur",
+    version="0.4",
+    lifespan=cycle_de_vie,
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+)
+app.include_router(routeur_acces)
+app.include_router(routeur_enrolement)
+
+
+@app.middleware("http")
+async def ajouter_entetes_securite(request: Request, call_next):
+    reponse = await call_next(request)
+    reponse.headers["Content-Security-Policy"] = (
+        "default-src 'self'; script-src 'self'; style-src 'self'; "
+        "object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+    )
+    reponse.headers["X-Content-Type-Options"] = "nosniff"
+    reponse.headers["X-Frame-Options"] = "DENY"
+    reponse.headers["Referrer-Policy"] = "no-referrer"
+    if request.url.path.startswith(("/api/", "/evenements", "/alertes")):
+        reponse.headers["Cache-Control"] = "no-store"
+    return reponse
 
 
 def presenter(alerte):
@@ -77,7 +106,13 @@ def presenter(alerte):
 
 
 @app.post("/evenements")
-def recevoir(lot: Lot, session: Session = Depends(obtenir_session)):
+def recevoir(
+    lot: Lot,
+    agent: Agent = Depends(agent_authentifie),
+    session: Session = Depends(obtenir_session),
+):
+    if any(e.agent_id != agent.agent_id for e in lot.evenements):
+        raise HTTPException(status_code=403, detail="Identifiant d'agent incohérent")
     lignes = [e.model_dump() for e in lot.evenements]
     nouveaux = 0
     if lignes:
@@ -94,7 +129,11 @@ def recevoir(lot: Lot, session: Session = Depends(obtenir_session)):
 
 
 @app.get("/evenements")
-def lister(limite: int = 50, session: Session = Depends(obtenir_session)):
+def lister(
+    limite: int = 50,
+    _utilisateur: Utilisateur = Depends(utilisateur_connecte),
+    session: Session = Depends(obtenir_session),
+):
     limite = max(1, min(limite, 200))
     requete = select(Evenement).order_by(Evenement.horodatage.desc()).limit(limite)
     lignes = session.execute(requete).scalars().all()
@@ -113,14 +152,22 @@ def lister(limite: int = 50, session: Session = Depends(obtenir_session)):
 
 
 @app.get("/alertes")
-def lister_alertes(limite: int = 50, session: Session = Depends(obtenir_session)):
+def lister_alertes(
+    limite: int = 50,
+    _utilisateur: Utilisateur = Depends(utilisateur_connecte),
+    session: Session = Depends(obtenir_session),
+):
     limite = max(1, min(limite, 200))
     requete = select(Alerte).order_by(Alerte.creee_le.desc()).limit(limite)
     return [presenter(a) for a in session.execute(requete).scalars().all()]
 
 
 @app.get("/alertes/{alerte_id}")
-def detail_alerte(alerte_id: int, session: Session = Depends(obtenir_session)):
+def detail_alerte(
+    alerte_id: int,
+    _utilisateur: Utilisateur = Depends(utilisateur_connecte),
+    session: Session = Depends(obtenir_session),
+):
     alerte = session.get(Alerte, alerte_id)
     if alerte is None:
         raise HTTPException(status_code=404, detail="Alerte introuvable")

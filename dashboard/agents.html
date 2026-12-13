@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Orbit — Agents</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-dot"></span> Orbit</div>
+    <nav class="nav">
+      <a href="/alertes.html">Alertes</a>
+      <a href="/">Événements</a>
+      <a href="/agents.html" class="active">Agents</a>
+    </nav>
+    <div class="user-bar">
+      <span id="utilisateur-badge" class="badge">...</span>
+      <button id="btn-deconnexion" type="button" class="secondary">Déconnexion</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="page-header">
+      <h1>Agents surveillés</h1>
+      <button id="btn-creer-jeton" type="button" hidden>Créer un jeton d’enrôlement</button>
+    </div>
+
+    <div id="bloc-jeton" class="card" hidden>
+      <h2>Jeton à usage unique (valable 15 minutes)</h2>
+      <p class="meta">Ce jeton ne s’affiche qu’une seule fois. Exécutez cette commande sur le poste Windows à enrôler :</p>
+      <div id="valeur-jeton" class="token-box mono"></div>
+    </div>
+
+    <p id="etat" class="meta">Chargement...</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Identifiant</th>
+            <th>Nom</th>
+            <th>État</th>
+            <th>Dernière activité</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="corps-agents"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <script src="/commun.js"></script>
+  <script src="/agents.js"></script>
+</body>
+</html>

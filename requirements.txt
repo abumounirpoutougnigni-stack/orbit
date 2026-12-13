@@ -7,3 +7,7 @@ httpx
 pydantic
 pytest
 pyyaml
+argon2-cffi
+pyotp
+cryptography
+qrcode

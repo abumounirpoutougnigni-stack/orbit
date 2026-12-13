@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Orbit — Connexion</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="login-shell">
+    <form id="form-connexion" class="login-card">
+      <div class="brand"><span class="brand-dot"></span> Orbit</div>
+      <h1>Connexion sécurisée</h1>
+      <p class="meta">Mot de passe et code TOTP (ou code de secours)</p>
+
+      <div id="erreur-connexion" class="error-msg"></div>
+
+      <div class="field">
+        <label for="nom">Nom d’utilisateur</label>
+        <input id="nom" name="nom" type="text" autocomplete="username" required>
+      </div>
+      <div class="field">
+        <label for="mot_de_passe">Mot de passe</label>
+        <input id="mot_de_passe" name="mot_de_passe" type="password" autocomplete="current-password" required>
+      </div>
+      <div class="field">
+        <label for="code_totp">Code TOTP (6 chiffres) ou code de secours</label>
+        <input id="code_totp" name="code_totp" type="text" autocomplete="one-time-code" required>
+      </div>
+
+      <button type="submit">Se connecter</button>
+    </form>
+  </div>
+  <script src="/connexion.js"></script>
+</body>
+</html>

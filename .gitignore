@@ -7,3 +7,8 @@ __pycache__/
 etat.json
 tests/**/evenements-4625.json
 .vscode/
+serveur/certs/
+*.pem
+*-key.pem
+agent/secret.json
+agent/ca.pem

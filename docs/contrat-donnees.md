@@ -1,8 +1,40 @@
-# Orbit — Contrat de données v1.1 (Jalon 3)
+# Orbit — Contrat de données v1.2 (Jalon 4)
 
 Ce document définit le format d’échange entre l’agent Windows (`agent/`), l’API d’ingestion (`serveur/`) et le dashboard (`dashboard/`). Toute modification doit être relue par le chef technique (Rôle 1).
 
-## 1. Envoi d’un lot d’événements (`POST /evenements`)
+## 1. Enrôlement d’un agent (`POST /enrolement`)
+
+### Requête JSON (sans session, authentifiée par jeton à usage unique)
+
+```json
+{
+  "jeton": "MlcJ6Drlq7xvVfIn0SF0p_Y27Jq4W9Rs",
+  "nom": "PC-COMPTA"
+}
+```
+
+- `jeton` : 20 à 128 caractères, généré par un technicien (`/api/jetons-enrolement` ou `python -m serveur.creer_jeton`), valable 15 minutes, usage unique.
+- `nom` : 1 à 40 caractères (`^[A-Za-z0-9._-]+$`).
+
+### Réponse (`200 OK`)
+
+```json
+{
+  "agent_id": "pc-compta-a1b2c3",
+  "secret": "9f86d081884c7d659a2feaa0c55ad015..."
+}
+```
+
+## 2. Envoi d’un lot d’événements (`POST /evenements`)
+
+### Enveloppe de sécurité obligatoire (en-têtes HTTP)
+
+| En-tête | Format | Rôle |
+| --- | --- | --- |
+| `X-Agent-Id` | Chaîne (max 64) | Identifiant de l’agent enrôlé (`agent_id`) |
+| `X-Horodatage` | Entier UNIX (secondes) | Heure d’envoi HTTP ; refusé si écart > 300 s |
+| `X-Nonce` | Chaîne hexadécimale (32 car.) | Numéro unique par requête ; refusé si déjà vu |
+| `X-Signature` | HMAC-SHA256 hexadécimal | Signature de `METHODE\nCHEMIN\nAGENT_ID\nHORODATAGE\nNONCE\nSHA256(corps)` |
 
 ### Corps de la requête JSON
 
@@ -10,8 +42,8 @@ Ce document définit le format d’échange entre l’agent Windows (`agent/`), 
 {
   "evenements": [
     {
-      "id_evenement": "pme-test-01-1737033",
-      "agent_id": "pme-test-01",
+      "id_evenement": "pc-compta-a1b2c3-1737033",
+      "agent_id": "pc-compta-a1b2c3",
       "horodatage": "2026-12-04T08:49:01.180621Z",
       "source": "securite_windows",
       "code": "4625",
@@ -31,19 +63,10 @@ Ce document définit le format d’échange entre l’agent Windows (`agent/`), 
 }
 ```
 
-### Contraintes de validation
+- Chaque événement doit avoir `evenement.agent_id == X-Agent-Id` (`403` sinon).
+- Taille maximale du corps : `1 000 000` octets (`413` sinon).
 
-| Champ | Type | Obligatoire | Contraintes / Remarques |
-| --- | --- | --- | --- |
-| `evenements` | Liste | Oui | Maximum 500 événements par lot |
-| `id_evenement` | Chaîne | Oui | 3 à 80 caractères. Format : `<agent_id>-<record_id>`. Clé primaire anti-doublon |
-| `agent_id` | Chaîne | Oui | 1 à 64 caractères. Identifiant de la machine surveillée |
-| `horodatage` | Date ISO 8601 (UTC) | Oui | Moment où l’événement s’est produit sur Windows |
-| `source` | Chaîne | Oui | Max 32 caractères (`securite_windows`) |
-| `code` | Chaîne | Oui | Max 32 caractères (`"4625"`) |
-| `champs` | Objet JSON | Oui | Détails techniques utiles (inclut `machine` depuis v1.1) |
-
-### Réponse de l’API (`200 OK`)
+### Réponse (`200 OK`)
 
 ```json
 {
@@ -52,50 +75,14 @@ Ce document définit le format d’échange entre l’agent Windows (`agent/`), 
 }
 ```
 
-## 2. Champs spécifiques à l’événement `4625`
+## 3. Routes protégées du dashboard (cookie `orbit_session` requis)
 
-| Clé dans `champs` | Origine Windows | Signification |
-| --- | --- | --- |
-| `machine` | `$env:COMPUTERNAME` | Nom réel du poste Windows (ajouté en v1.1) |
-| `compte` | `TargetUserName` | Nom du compte ciblé |
-| `type_connexion` | `LogonType` | Type de connexion (`3` pour réseau/partage SMB) |
-| `ip_source` | `IpAddress` | Adresse IP source (`-`, `127.0.0.1` ou `::1` en test local) |
-| `port` | `IpPort` | Port source |
-| `station` | `WorkstationName` | Nom du poste émetteur |
-| `statut` | `Status` | Code d’erreur principal NTSTATUS |
-| `sous_statut` | `SubStatus` | Code précis (`0xC000006A` = mauvais mot de passe, `0xC0000234` = compte verrouillé) |
-| `processus` | `ProcessName` | Processus à l’origine de la demande |
-
-## 3. Alertes (`GET /alertes` et `GET /alertes/{id}`)
-
-### Format d’une alerte (`GET /alertes`)
-
-```json
-{
-  "id": 1,
-  "regle_id": "auth-bruteforce-01",
-  "agent_id": "pme-test-01",
-  "gravite": "haute",
-  "statut": "nouvelle",
-  "creee_le": "2026-12-04T13:53:48.123456+00:00",
-  "parametres": {
-    "machine": "PC-COMPTA",
-    "nombre": 5,
-    "duree": 25,
-    "ip_source": "::1",
-    "compte": "labo_test",
-    "dernier_evenement": "2026-12-04T13:53:42+00:00"
-  },
-  "rendu": {
-    "titre": "Tentatives de connexion répétées",
-    "message": "PC-COMPTA : 5 tentatives de connexion échouées en 25 secondes depuis l'adresse ::1, sur le compte « labo_test ».",
-    "explication": "Quelqu'un essaie de deviner un mot de passe.",
-    "conseil": "Bloquer l'adresse et changer le mot de passe du compte visé."
-  }
-}
-```
-
-- `GET /alertes/{id}` renvoie le même objet complété par `"evenements": [...]` (la liste triée des événements liés).
+- `GET /evenements?limite=50` (`401` sans session)
+- `GET /alertes?limite=50` (`401` sans session)
+- `GET /alertes/{id}` (`401` sans session)
+- `GET /api/agents` (`401` sans session)
+- `POST /api/jetons-enrolement` (rôle `technicien` + `X-CSRF-Token`)
+- `POST /api/agents/{agent_id}/revoquer` (rôle `technicien` + `X-CSRF-Token`)
 
 ## 4. État de santé (`GET /sante`)
 
