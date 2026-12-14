@@ -12,3 +12,4 @@ serveur/certs/
 *-key.pem
 agent/secret.json
 agent/ca.pem
+agent/blocages.json

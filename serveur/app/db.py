@@ -103,3 +103,45 @@ class SessionWeb(Base):
     csrf_token: Mapped[str] = mapped_column(String(64))
     expire_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     cree_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AdresseProtegee(Base):
+    __tablename__ = "adresses_protegees"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    reseau: Mapped[str] = mapped_column(String(64), unique=True)
+    note: Mapped[str] = mapped_column(String(120), default="")
+    cree_par: Mapped[str] = mapped_column(String(64))
+    cree_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Ordre(Base):
+    __tablename__ = "ordres"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    agent_id: Mapped[str] = mapped_column(String(64), index=True)
+    alerte_id: Mapped[int | None] = mapped_column(nullable=True)
+    action: Mapped[str] = mapped_column(String(16))
+    ip: Mapped[str] = mapped_column(String(64))
+    duree_minutes: Mapped[int] = mapped_column(default=15)
+    cible_ordre: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    demandeur: Mapped[str] = mapped_column(String(64))
+    cree_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    remis_avant: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    statut: Mapped[str] = mapped_column(String(16), default="en_attente", index=True)
+    resultat: Mapped[str] = mapped_column(String(200), default="")
+    execute_le: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    bloque_jusqua: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class JournalAudit(Base):
+    __tablename__ = "journal_audit"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    horodatage: Mapped[str] = mapped_column(String(40))
+    acteur: Mapped[str] = mapped_column(String(64))
+    action: Mapped[str] = mapped_column(String(48))
+    cible: Mapped[str] = mapped_column(String(128), default="")
+    detail: Mapped[dict] = mapped_column(JSON, default=dict)
+    precedente: Mapped[str] = mapped_column(String(64))
+    empreinte: Mapped[str] = mapped_column(String(64))

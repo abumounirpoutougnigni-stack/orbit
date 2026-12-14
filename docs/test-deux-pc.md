@@ -9,7 +9,7 @@ Ce guide explique pas à pas comment séparer le **serveur Orbit** (PC 1) et l�
 - Les deux PC doivent être connectés au **même réseau local** :
   - soit le même Wi-Fi privé (attention : certains Wi-Fi d’école ou publics activent l’isolation des clients et empêchent deux PC de se parler) ;
   - **solution recommandée si le Wi-Fi bloque** : utiliser le **partage de connexion d’un téléphone** et y connecter les deux PC.
-- Sur le PC 2, le dépôt `orbit` doit être cloné sur la branche `jalon4` (ou `main` à jour), avec `.venv` créé et les dépendances installées (`pip install -r requirements.txt`), ainsi que l’audit `4625` et le compte `labo_test` préparés.
+- Sur le PC 2, le dépôt `orbit` doit être cloné sur la branche `jalon4` (ou `main` à jour), avec `.venv`grace a la commande 'python -m venv venv' activer .bat 'created .venv\Scripts\activate.ps1',éé et les dépendances installées (`python -m pip install -r requirements.txt`), ainsi que l’audit `4625` et le compte `labo_test` préparés.
 - Le PC 2 **n’a pas besoin** de PostgreSQL ni de lancer `uvicorn` : il n’exécute que l’agent.
 
 ---
@@ -24,7 +24,7 @@ Dans PowerShell sur le PC 1 :
 ipconfig
 ```
 
-Repérez la carte Wi-Fi active et notez la ligne **Adresse IPv4** (exemple utilisé dans la suite : `192.168.1.42`).
+Repérez la carte Wi-Fi active et notez la ligne **Adresse IPv4** (exemple utilisé dans la suite : `192.168.1.216`).
 
 ### Étape 2 — Régénérer le certificat HTTPS avec l’IP du PC 1
 
@@ -33,28 +33,31 @@ Le certificat précédent ne couvrait que `localhost`, `127.0.0.1` et `::1`. Si 
 À la racine du dépôt sur le PC 1 :
 
 ```powershell
-mkcert -cert-file serveur\certs\serveur.pem -key-file serveur\certs\serveur-key.pem localhost 127.0.0.1 ::1 192.168.1.42
+mkcert -cert-file serveur\certs\serveur.pem -key-file serveur\certs\serveur-key.pem localhost 127.0.0.1 ::1 192.168.1.216
 ```
 
-*(Remplacez `192.168.1.42` par l’IP réelle de votre PC 1.)*
+*(Remplacez `192.168.1.216` par l’IP réelle de votre PC 1.)*
 
-### Étape 3 — Autoriser le port 8000 dans le pare-feu Windows (réseau privé uniquement)
+### Étape 3 — Autoriser le port 8000 dans le pare-feu Windows
 
-Dans PowerShell **en Administrateur** sur le PC 1 :
+Dans PowerShell **en Administrateur** sur le PC 1 (sans `-Profile Private`, car Windows met souvent le Wi-Fi ou le partage téléphone en profil **Public**) :
 
 ```powershell
-New-NetFirewallRule -DisplayName "Orbit-Test-8000" -Direction Inbound -Protocol TCP -LocalPort 8000 -Action Allow -Profile Private
+Remove-NetFirewallRule -DisplayName "Orbit-Test-8000" -ErrorAction SilentlyContinue
+New-NetFirewallRule -DisplayName "Orbit-Test-8000" -Direction Inbound -Protocol TCP -LocalPort 8000 -Action Allow
 ```
 
 ### Étape 4 — Lancer le serveur sur toutes les interfaces (`0.0.0.0`)
 
-Dans PowerShell (normal) sur le PC 1 :
+Dans PowerShell (normal) sur le PC 1 (**si `uvicorn` tournait déjà avant de refaire le certificat `mkcert`, redémarrez-le impérativement**) :
 
 ```powershell
 cd C:\Users\pam20\orbit
 .venv\Scripts\activate
 uvicorn serveur.app.main:app --host 0.0.0.0 --port 8000 --ssl-keyfile serveur\certs\serveur-key.pem --ssl-certfile serveur\certs\serveur.pem
 ```
+
+> **Important** : `0.0.0.0` sert uniquement pour `uvicorn --host 0.0.0.0`. Dans votre navigateur sur le PC 1, ouvrez toujours **`https://localhost:8000`** (jamais `https://0.0.0.0:8000`).
 
 ### Étape 5 — Créer un jeton d’enrôlement à usage unique
 
@@ -76,16 +79,24 @@ Copiez **uniquement** le fichier `agent\ca.pem` depuis le PC 1 vers `agent\ca.pe
 - `ca.pem` est la partie **publique** de l’autorité : elle ne contient aucun secret.
 - Ne copiez **jamais** `rootCA-key.pem`, `serveur-key.pem` ni le `.env` du PC 1.
 
-### Étape 2 — Configurer le `.env` du PC 2
+### Étape 2 — Configurer et vérifier le `.env` du PC 2
 
-Dans le fichier `.env` à la racine du dépôt sur le PC 2, mettez l’adresse HTTPS du PC 1 :
+À la racine du dépôt sur le PC 2, créez le fichier `.env` avec l’IP réelle du PC 1 (remplacez `192.168.1.42` par la vraie adresse IPv4 du PC 1, sans chevrons `<>`) :
 
-```env
+```powershell
+@"
 SERVEUR_URL=https://192.168.1.42:8000
 INTERVALLE_SECONDES=5
+"@ | Set-Content -Path .env -Encoding utf8
 ```
 
-### Étape 3 — Tester la connectivité réseau avant d’enrôler
+Vérifiez immédiatement que Python lit bien l’adresse (elle ne doit pas afficher `None` ni `127.0.0.1`) :
+
+```powershell
+python -c "import os; from dotenv import load_dotenv; load_dotenv(); print('SERVEUR_URL =', os.getenv('SERVEUR_URL'))"
+```
+
+### Étape 3 — Tester la connectivité réseau et TLS avant d’enrôler
 
 Dans PowerShell sur le PC 2 :
 
@@ -93,7 +104,13 @@ Dans PowerShell sur le PC 2 :
 Test-NetConnection 192.168.1.42 -Port 8000
 ```
 
-Le champ `TcpTestSucceeded` doit afficher `True`. (Si `False`, voir la section Dépannage ci-dessous.)
+Le champ `TcpTestSucceeded` doit afficher `True`. Puis testez le certificat HTTPS :
+
+```powershell
+python -c "import os, httpx; from dotenv import load_dotenv; load_dotenv(); print(httpx.get(os.getenv('SERVEUR_URL') + '/sante', verify='agent/ca.pem', timeout=5).json())"
+```
+
+Attendu : `{'etat': 'ok'}`. (Sinon, voir la section Dépannage ci-dessous.)
 
 ### Étape 4 — Enrôler l’agent du PC 2
 
@@ -148,7 +165,10 @@ python agent\agent.py
 
 | Symptôme | Cause probable | Solution |
 | --- | --- | --- |
-| `TcpTestSucceeded : False` | Pare-feu Windows sur profil Public, ou Wi-Fi isolé | Passer les deux PC sur un partage de connexion téléphone ; vérifier que le réseau est en profil Privé ou recréer la règle pare-feu |
-| `SSLCertVerificationError` sur PC 2 | `agent\ca.pem` absent/ancien sur PC 2, ou IP du PC 1 absente du certificat | Refaire `mkcert` avec l’IP du PC 1 et recopier `ca.pem` |
-| `Enrôlement refusé (401)` | Jeton expiré (> 15 min) ou déjà utilisé | Générer un nouveau jeton sur le PC 1 |
+| `ERR_ADDRESS_INVALID` dans Chrome | `https://0.0.0.0:8000` tapé dans le navigateur | Ouvrir `https://localhost:8000` sur le PC 1 |
+| `WinError 10061` sur PC 2 alors que `Test-NetConnection` est `True` | `.env` absent sur PC 2 (`SERVEUR_URL = None`, donc l’agent vise `127.0.0.1`) | Créer `.env` sur PC 2 et vérifier avec `python -c "... os.getenv('SERVEUR_URL')"` |
+| `Errno 11001 getaddrinfo failed` | Texte `<IP_DU_PC1>` laissé tel quel dans `.env`, ou proxy Windows actif | Mettre les vrais chiffres de l’IP dans `.env` ; si un proxy Windows bloque, désactiver le proxy ou tester `trust_env=False` |
+| `TcpTestSucceeded : False` | Pare-feu Windows sur profil Public, ou Wi-Fi isolé | Recréer la règle pare-feu sans `-Profile Private`, ou passer les deux PC sur un partage de connexion téléphone |
+| `IP address mismatch` / `SSLCertVerificationError` sur PC 2 | `agent\ca.pem` absent/ancien sur PC 2, IP du PC 1 absente du certificat, ou `uvicorn` non redémarré | Refaire `mkcert` avec l’IP du PC 1, recopier `ca.pem` et **redémarrer `uvicorn`** |
+| `Enrôlement refusé (401)` | Jeton expiré (> 15 min) ou déjà utilisé | Générer un nouveau jeton sur le PC 1 (`agents.html` ou `python -m serveur.creer_jeton`) |
 | Aucune alerte sur PC 1 malgré les envois | Anti-répétition de 10 min, ou moins de 5 événements `4625` dans 60 s | Attendre 10 min ou vider `alertes` et `evenements` avant l’essai |
