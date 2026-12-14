@@ -11,16 +11,23 @@ import httpx
 from dotenv import load_dotenv
 
 RACINE = Path(__file__).resolve().parents[1]
+DOSSIER = Path(__file__).resolve().parent
 sys.path.insert(0, str(RACINE))
+sys.path.insert(0, str(DOSSIER))
 
 from commun.signature import signer  # noqa: E402
+from parefeu import (  # noqa: E402
+    adresses_locales_protegees,
+    appliquer_ordre,
+    purger_expires,
+    restreindre_acces,
+)
 
 load_dotenv()
 
 SERVEUR = os.getenv("SERVEUR_URL", "https://127.0.0.1:8000").rstrip("/")
 INTERVALLE = int(os.getenv("INTERVALLE_SECONDES", "5"))
 
-DOSSIER = Path(__file__).resolve().parent
 FICHIER_ETAT = DOSSIER / "etat.json"
 FICHIER_SECRET = DOSSIER / "secret.json"
 FICHIER_CA = DOSSIER / "ca.pem"
@@ -30,15 +37,6 @@ SCRIPT = DOSSIER / "collecte.ps1"
 def verifier_ca():
     if not FICHIER_CA.exists():
         sys.exit("Fichier agent\\ca.pem introuvable : copiez le certificat public de l'autorité locale.")
-
-
-def restreindre_acces(chemin):
-    # Administrateurs et Système seulement (identifiants indépendants de la langue de Windows)
-    subprocess.run(
-        ["icacls", str(chemin), "/inheritance:r", "/grant:r", "*S-1-5-32-544:F", "/grant:r", "*S-1-5-18:F"],
-        capture_output=True,
-        check=False,
-    )
 
 
 def enroler(jeton):
@@ -104,11 +102,10 @@ def convertir(brut, agent_id):
     }
 
 
-def envoyer(identite, evenements):
-    corps = json.dumps({"evenements": evenements}, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+def requete_signee(identite, methode, chemin, corps: bytes = b""):
     horodatage = int(time.time())
     nonce = secrets.token_hex(16)
-    signature = signer(identite["secret"], "POST", "/evenements", identite["agent_id"], horodatage, nonce, corps)
+    signature = signer(identite["secret"], methode, chemin, identite["agent_id"], horodatage, nonce, corps)
     entetes = {
         "Content-Type": "application/json",
         "X-Agent-Id": identite["agent_id"],
@@ -116,9 +113,10 @@ def envoyer(identite, evenements):
         "X-Nonce": nonce,
         "X-Signature": signature,
     }
-    reponse = httpx.post(
-        f"{SERVEUR}/evenements",
-        content=corps,
+    reponse = httpx.request(
+        methode,
+        f"{SERVEUR}{chemin}",
+        content=corps if methode != "GET" else None,
         headers=entetes,
         verify=str(FICHIER_CA),
         timeout=10,
@@ -127,10 +125,33 @@ def envoyer(identite, evenements):
     return reponse.json()
 
 
+def envoyer(identite, evenements):
+    corps = json.dumps({"evenements": evenements}, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    return requete_signee(identite, "POST", "/evenements", corps)
+
+
+def traiter_ordres(identite, protegees):
+    for ordre_id in purger_expires():
+        corps = json.dumps({"statut": "termine", "detail": "expiré"}, separators=(",", ":")).encode("utf-8")
+        try:
+            requete_signee(identite, "POST", f"/api/agent/ordres/{ordre_id}/resultat", corps)
+            print(f"Blocage expiré et supprimé : {ordre_id}")
+        except httpx.HTTPError:
+            pass
+
+    ordres = requete_signee(identite, "GET", "/api/agent/ordres")
+    for ordre in ordres:
+        statut, detail = appliquer_ordre(ordre, identite, protegees)
+        corps = json.dumps({"statut": statut, "detail": detail}, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        requete_signee(identite, "POST", f"/api/agent/ordres/{ordre['id']}/resultat", corps)
+        print(f"Ordre {ordre['id']} ({ordre.get('action')} {ordre.get('ip')}) -> {statut} ({detail})")
+
+
 def boucle():
     verifier_ca()
     identite = charger_identite()
     etat = lire_etat()
+    protegees = adresses_locales_protegees(SERVEUR)
     print(f"Agent {identite['agent_id']} démarré, serveur {SERVEUR}, tous les {INTERVALLE} s")
     while True:
         try:
@@ -142,6 +163,7 @@ def boucle():
                 etat["dernier_record_id"] = max(b["record_id"] for b in bruts)
                 ecrire_etat(etat)
                 print(f"{len(lot)} événement(s) envoyé(s), {retour['nouveaux']} nouveau(x)")
+            traiter_ordres(identite, protegees)
         except (httpx.HTTPError, RuntimeError, json.JSONDecodeError) as erreur:
             print(f"Erreur : {type(erreur).__name__}", file=sys.stderr)
         time.sleep(INTERVALLE)
