@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from commun.signature import secret_agent
 
 from .acces import exiger_role, limiter, verifier_csrf
+from .audit import ajouter_audit
 from .db import Agent, JetonEnrolement
 from .protocole import CLE_AGENTS, obtenir_session
 
@@ -44,6 +45,7 @@ def enroler(demande: DemandeEnrolement, request: Request, session: Session = Dep
         raise HTTPException(status_code=401, detail="Jeton invalide")
     agent_id = f"{demande.nom.lower()}-{secrets.token_hex(3)}"
     session.add(Agent(agent_id=agent_id, nom=demande.nom, version_secret=1))
+    ajouter_audit(session, agent_id, "agent_enrole", agent_id, {"nom": demande.nom})
     session.commit()
     return {"agent_id": agent_id, "secret": secret_agent(CLE_AGENTS, agent_id, 1)}
 
@@ -62,6 +64,7 @@ def creer_jeton(
             expire_le=datetime.now(timezone.utc) + timedelta(minutes=15),
         )
     )
+    ajouter_audit(session, utilisateur.nom, "jeton_cree", "", {"valable_minutes": 15})
     session.commit()
     return {"jeton": jeton, "valable_minutes": 15}
 
@@ -94,5 +97,6 @@ def revoquer(
     if agent is None:
         raise HTTPException(status_code=404, detail="Agent introuvable")
     agent.actif = False
+    ajouter_audit(session, utilisateur.nom, "agent_revoque", agent_id, {})
     session.commit()
     return {"agent_id": agent_id, "actif": False}

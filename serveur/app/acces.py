@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
+from .audit import ajouter_audit
 from .db import CodeSecours, FabriqueSession, SessionWeb, Utilisateur
 
 NOM_COOKIE = "orbit_session"
@@ -25,6 +26,7 @@ DUREE_VERROUILLAGE_MINUTES = 15
 _HASHER = PasswordHasher()
 _FERNET = Fernet(os.environ["CLE_FERNET"].encode("utf-8"))
 _ESSAIS: dict[str, deque[float]] = defaultdict(deque)
+_DERNIERS_CODES_TOTP: dict[int, str] = {}
 
 routeur = APIRouter()
 
@@ -60,11 +62,23 @@ def limiter(cle: str, maximum: int, fenetre_secondes: int) -> None:
     file.append(maintenant)
 
 
-def _verifier_totp_ou_secours(session: Session, utilisateur: Utilisateur, code: str, maintenant: datetime) -> bool:
+def verifier_totp_neuf(utilisateur: Utilisateur, code: str) -> bool:
     code_propre = code.strip().replace(" ", "")
+    if not (code_propre.isdigit() and len(code_propre) == 6):
+        return False
+    if _DERNIERS_CODES_TOTP.get(utilisateur.id) == code_propre:
+        return False
     secret = dechiffrer_totp(utilisateur.totp_secret_chiffre)
-    if code_propre.isdigit() and len(code_propre) == 6 and pyotp.TOTP(secret).verify(code_propre, valid_window=1):
+    if pyotp.TOTP(secret).verify(code_propre, valid_window=1):
+        _DERNIERS_CODES_TOTP[utilisateur.id] = code_propre
         return True
+    return False
+
+
+def _verifier_totp_ou_secours(session: Session, utilisateur: Utilisateur, code: str, maintenant: datetime) -> bool:
+    if verifier_totp_neuf(utilisateur, code):
+        return True
+    code_propre = code.strip().replace(" ", "")
     resultat = session.execute(
         update(CodeSecours)
         .where(
@@ -76,6 +90,23 @@ def _verifier_totp_ou_secours(session: Session, utilisateur: Utilisateur, code: 
         .returning(CodeSecours.id)
     )
     return resultat.scalar_one_or_none() is not None
+
+
+def verifier_action_sensible(session: Session, utilisateur: Utilisateur, code: str) -> bool:
+    """Exige un code TOTP neuf (pas de code de secours). Les échecs comptent pour le verrouillage."""
+    maintenant = datetime.now(timezone.utc)
+    if utilisateur.verrouille_jusquau and utilisateur.verrouille_jusquau > maintenant:
+        return False
+    if verifier_totp_neuf(utilisateur, code):
+        utilisateur.echecs_consecutifs = 0
+        session.commit()
+        return True
+    utilisateur.echecs_consecutifs += 1
+    if utilisateur.echecs_consecutifs >= MAX_ECHECS:
+        utilisateur.verrouille_jusquau = maintenant + timedelta(minutes=DUREE_VERROUILLAGE_MINUTES)
+        utilisateur.echecs_consecutifs = 0
+    session.commit()
+    return False
 
 
 class DemandeConnexion(BaseModel):
@@ -102,6 +133,9 @@ def _session_courante(
 
 def utilisateur_connecte(courant: tuple[SessionWeb, Utilisateur] = Depends(_session_courante)) -> Utilisateur:
     return courant[1]
+
+
+utilisateur_courant = utilisateur_connecte
 
 
 def exiger_role(*roles: str):
@@ -138,9 +172,13 @@ def connexion(
     ).scalar_one_or_none()
 
     if utilisateur is None or not utilisateur.actif:
+        ajouter_audit(session, demande.nom[:64], "connexion_echec", hote, {"raison": "inconnu_ou_inactif"})
+        session.commit()
         raise HTTPException(status_code=401, detail="Identifiants invalides")
 
     if utilisateur.verrouille_jusquau and utilisateur.verrouille_jusquau > maintenant:
+        ajouter_audit(session, utilisateur.nom, "connexion_echec", hote, {"raison": "verrouille"})
+        session.commit()
         raise HTTPException(status_code=429, detail="Compte temporairement verrouillé (15 minutes)")
 
     mdp_ok = False
@@ -156,6 +194,7 @@ def connexion(
         if utilisateur.echecs_consecutifs >= MAX_ECHECS:
             utilisateur.verrouille_jusquau = maintenant + timedelta(minutes=DUREE_VERROUILLAGE_MINUTES)
             utilisateur.echecs_consecutifs = 0
+        ajouter_audit(session, utilisateur.nom, "connexion_echec", hote, {})
         session.commit()
         raise HTTPException(status_code=401, detail="Identifiants invalides")
 
@@ -172,6 +211,7 @@ def connexion(
             expire_le=maintenant + timedelta(seconds=DUREE_SESSION_SECONDES),
         )
     )
+    ajouter_audit(session, utilisateur.nom, "connexion", hote, {})
     session.commit()
 
     response.set_cookie(
@@ -187,13 +227,16 @@ def connexion(
 
 @routeur.post("/api/deconnexion")
 def deconnexion(
+    request: Request,
     response: Response,
     courant: tuple[SessionWeb, Utilisateur] = Depends(_session_courante),
     _csrf: None = Depends(verifier_csrf),
     session: Session = Depends(obtenir_session),
 ):
-    sess = courant[0]
+    sess, utilisateur = courant
+    hote = request.client.host if request.client else "inconnu"
     session.execute(delete(SessionWeb).where(SessionWeb.empreinte == sess.empreinte))
+    ajouter_audit(session, utilisateur.nom, "deconnexion", hote, {})
     session.commit()
     response.delete_cookie(key=NOM_COOKIE)
     return {"etat": "deconnecte"}

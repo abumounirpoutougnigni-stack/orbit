@@ -13,11 +13,14 @@ from sqlalchemy.orm import Session
 
 from .acces import routeur as routeur_acces
 from .acces import utilisateur_connecte
+from .administration import routeur as routeur_admin
 from .catalogue import charger_messages, charger_regles, rendre
 from .db import RACINE, Agent, Alerte, Base, Evenement, FabriqueSession, Utilisateur, moteur_sql
 from .enrolement import routeur as routeur_enrolement
 from .moteur import cycle
 from .notification import notifier
+from .ordres import routeur as routeur_ordres
+from .ordres import terminer_expires
 from .protocole import agent_authentifie, purger_nonces
 
 REGLES = charger_regles()
@@ -47,6 +50,7 @@ def boucle_moteur():
         try:
             with FabriqueSession() as session:
                 purger_nonces(session)
+                terminer_expires(session)
                 nouvelles = cycle(session, REGLES)
                 if nouvelles and notifier():
                     for alerte in nouvelles:
@@ -67,7 +71,7 @@ async def cycle_de_vie(application):
 
 app = FastAPI(
     title="Orbit serveur",
-    version="0.4",
+    version="0.5",
     lifespan=cycle_de_vie,
     docs_url=None,
     redoc_url=None,
@@ -75,6 +79,8 @@ app = FastAPI(
 )
 app.include_router(routeur_acces)
 app.include_router(routeur_enrolement)
+app.include_router(routeur_ordres)
+app.include_router(routeur_admin)
 
 
 @app.middleware("http")
