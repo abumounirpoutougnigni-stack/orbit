@@ -22,6 +22,7 @@ from parefeu import (  # noqa: E402
     purger_expires,
     restreindre_acces,
 )
+from tampon import compter, empiler, lire_lot, supprimer  # noqa: E402
 
 load_dotenv()
 
@@ -147,6 +148,21 @@ def traiter_ordres(identite, protegees):
         print(f"Ordre {ordre['id']} ({ordre.get('action')} {ordre.get('ip')}) -> {statut} ({detail})")
 
 
+def vider_tampon(identite):
+    total_envoyes = 0
+    total_nouveaux = 0
+    while True:
+        lot = lire_lot(limite=100)
+        if not lot:
+            break
+        retour = envoyer(identite, lot)
+        supprimer([e["id_evenement"] for e in lot])
+        total_envoyes += len(lot)
+        total_nouveaux += int(retour.get("nouveaux", 0))
+    if total_envoyes:
+        print(f"{total_envoyes} événement(s) envoyé(s), {total_nouveaux} nouveau(x)")
+
+
 def boucle():
     verifier_ca()
     identite = charger_identite()
@@ -159,13 +175,21 @@ def boucle():
             bruts = collecter(etat["dernier_record_id"], depuis)
             if bruts:
                 lot = [convertir(b, identite["agent_id"]) for b in bruts]
-                retour = envoyer(identite, lot)
+                empiler(lot)
                 etat["dernier_record_id"] = max(b["record_id"] for b in bruts)
                 ecrire_etat(etat)
-                print(f"{len(lot)} événement(s) envoyé(s), {retour['nouveaux']} nouveau(x)")
+        except (RuntimeError, json.JSONDecodeError) as erreur:
+            print(f"Erreur collecte : {type(erreur).__name__}", file=sys.stderr)
+
+        try:
+            vider_tampon(identite)
             traiter_ordres(identite, protegees)
-        except (httpx.HTTPError, RuntimeError, json.JSONDecodeError) as erreur:
-            print(f"Erreur : {type(erreur).__name__}", file=sys.stderr)
+        except (httpx.HTTPError, json.JSONDecodeError) as erreur:
+            en_attente = compter()
+            print(
+                f"Serveur injoignable ({type(erreur).__name__}) — {en_attente} événement(s) en tampon",
+                file=sys.stderr,
+            )
         time.sleep(INTERVALLE)
 
 
