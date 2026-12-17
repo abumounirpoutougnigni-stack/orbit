@@ -96,13 +96,14 @@ async function chargerProtegees() {
           const btn = document.createElement("button");
           btn.type = "button";
           btn.className = "danger";
-          btn.textContent = "Supprimer";
+          btn.textContent = "Retirer";
           btn.addEventListener("click", () => {
             idASupprimer = p.id;
             supprReseau.textContent = p.reseau;
             supprCode.value = "";
             supprMsg.textContent = "";
             blocSuppr.hidden = false;
+            blocSuppr.scrollIntoView({ behavior: "smooth", block: "nearest" });
           });
           tdAct.appendChild(btn);
         } else {

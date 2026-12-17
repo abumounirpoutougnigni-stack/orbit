@@ -4,66 +4,112 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Orbit — Blocages</title>
-  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/style.css?v=3">
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand"><span class="brand-dot"></span> Orbit</div>
-    <nav class="nav">
-      <a href="/alertes.html">Alertes</a>
-      <a href="/">Événements</a>
-      <a href="/agents.html">Agents</a>
-      <a href="/blocages.html" class="active">Blocages</a>
-      <a href="/protegees.html">Protégées</a>
-      <a href="/audit.html">Audit</a>
-    </nav>
-    <div class="user-bar">
-      <span id="utilisateur-badge" class="badge">...</span>
-      <button id="btn-deconnexion" type="button" class="secondary">Déconnexion</button>
-    </div>
-  </header>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand-block">
+        <div class="brand"><span class="brand-dot"></span> Orbit</div>
+        <div class="brand-sub">Supervision PME</div>
+      </div>
 
-  <main class="container">
-    <div class="page-header">
-      <h1>Ordres de blocage</h1>
-      <button id="btn-rafraichir" type="button">Rafraîchir</button>
-    </div>
+      <nav class="nav">
+        <a href="/alertes.html">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/></svg>
+          Alertes
+        </a>
+        <a href="/">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+          Événements
+        </a>
+        <a href="/agents.html">
+          <svg class="icon" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+          Agents
+        </a>
+        <a href="/blocages.html" class="active">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></svg>
+          Blocages
+        </a>
+        <a href="/protegees.html">
+          <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          Protégées
+        </a>
+        <a href="/audit.html">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
+          Audit
+        </a>
+      </nav>
 
-    <div id="bloc-lever" class="card" hidden>
-      <h2>Lever le blocage : <span id="lever-ip" class="mono"></span></h2>
-      <form id="form-lever" class="inline-form">
-        <div class="field">
-          <label for="lever-code">Nouveau code TOTP (6 chiffres)</label>
-          <input id="lever-code" type="text" maxlength="6" required placeholder="123456">
+      <div class="sidebar-footer">
+        <div id="etat-serveur" class="live-pill">
+          <span class="live-dot"></span>
+          <span id="etat-serveur-texte">Connexion...</span>
         </div>
-        <button type="submit">Confirmer la levée</button>
-        <button id="btn-annuler-lever" type="button" class="secondary">Annuler</button>
-      </form>
-      <div id="lever-msg" class="meta"></div>
+        <div class="user-pill">
+          <span id="utilisateur-badge">...</span>
+          <span id="role-badge" class="badge">...</span>
+        </div>
+        <button id="btn-deconnexion" type="button" class="secondary full-width">Déconnexion</button>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <main class="container">
+        <div class="page-header">
+          <div class="page-title-group">
+            <h1>Ordres de blocage</h1>
+            <p id="etat" class="page-subtitle">Chargement des blocages...</p>
+          </div>
+          <div class="header-actions">
+            <button id="btn-rafraichir" type="button">Rafraîchir</button>
+          </div>
+        </div>
+
+        <div id="bloc-lever" class="card detail-card" hidden>
+          <h2>Lever le blocage : <span id="lever-ip" class="mono"></span></h2>
+          <p class="meta">Saisissez un nouveau code TOTP pour retirer cette règle du pare-feu Windows.</p>
+          <form id="form-lever" class="inline-form">
+            <div class="field">
+              <label for="lever-code">Nouveau code TOTP (6 chiffres)</label>
+              <input id="lever-code" type="text" maxlength="6" required placeholder="123456">
+            </div>
+            <button type="submit">Confirmer la levée</button>
+            <button id="btn-annuler-lever" type="button" class="secondary">Annuler</button>
+          </form>
+          <div id="lever-msg" class="meta"></div>
+        </div>
+
+        <div class="toolbar">
+          <div class="filter-bar" id="filtres-blocages">
+            <button type="button" class="filter-btn active" data-filtre="tous">Tous</button>
+            <button type="button" class="filter-btn" data-filtre="actifs">Blocages actifs</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Agent</th>
+                <th>Action</th>
+                <th>Adresse IP</th>
+                <th>Durée</th>
+                <th>Expire le</th>
+                <th>Statut</th>
+                <th>Détail</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="corps-ordres"></tbody>
+          </table>
+        </div>
+      </main>
     </div>
+  </div>
 
-    <p id="etat" class="meta">Chargement...</p>
-
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Date</th>
-            <th>Agent</th>
-            <th>Action</th>
-            <th>IP</th>
-            <th>Durée</th>
-            <th>Statut</th>
-            <th>Résultat</th>
-            <th>Action</th>
-          </tr>
-        </thead>
-        <tbody id="corps-ordres"></tbody>
-      </table>
-    </div>
-  </main>
-
-  <script src="/commun.js"></script>
-  <script src="/blocages.js"></script>
+  <script src="/commun.js?v=3"></script>
+  <script src="/blocages.js?v=3"></script>
 </body>
 </html>

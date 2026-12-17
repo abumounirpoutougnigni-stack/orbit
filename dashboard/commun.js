@@ -10,7 +10,9 @@ async function verifierSession() {
   const user = await res.json();
   CSRF_TOKEN = user.csrf_token || "";
   const badge = document.getElementById("utilisateur-badge");
-  if (badge) badge.textContent = user.nom + " (" + user.role + ")";
+  if (badge) badge.textContent = user.nom;
+  const roleBadge = document.getElementById("role-badge");
+  if (roleBadge) roleBadge.textContent = user.role;
   const btn = document.getElementById("btn-deconnexion");
   if (btn) {
     btn.addEventListener("click", async () => {
@@ -21,7 +23,26 @@ async function verifierSession() {
       window.location.href = "/connexion.html";
     });
   }
+  verifierSanteGlobale();
+  setInterval(verifierSanteGlobale, 15000);
   return user;
+}
+
+async function verifierSanteGlobale() {
+  const pill = document.getElementById("etat-serveur");
+  const texte = document.getElementById("etat-serveur-texte");
+  if (!pill) return;
+  try {
+    const res = await fetch("/sante");
+    if (!res.ok) throw new Error();
+    const data = await res.json();
+    const ok = data.etat === "ok";
+    pill.className = ok ? "live-pill ok" : "live-pill err";
+    if (texte) texte.textContent = ok ? "Serveur en ligne" : "Serveur dégradé";
+  } catch {
+    pill.className = "live-pill err";
+    if (texte) texte.textContent = "Hors ligne";
+  }
 }
 
 function cellule(texte, classe) {

@@ -1,9 +1,13 @@
 const form = document.getElementById("form-connexion");
 const erreurEl = document.getElementById("erreur-connexion");
+const btnSubmit = document.getElementById("btn-submit");
 
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
   erreurEl.textContent = "";
+  btnSubmit.disabled = true;
+  btnSubmit.textContent = "Vérification...";
+
   const nom = document.getElementById("nom").value.trim();
   const mot_de_passe = document.getElementById("mot_de_passe").value;
   const code_totp = document.getElementById("code_totp").value.trim();
@@ -22,5 +26,8 @@ form.addEventListener("submit", async (e) => {
     erreurEl.textContent = data.detail || "Connexion refusée.";
   } catch {
     erreurEl.textContent = "Impossible de joindre le serveur.";
+  } finally {
+    btnSubmit.disabled = false;
+    btnSubmit.textContent = "Se connecter";
   }
 });

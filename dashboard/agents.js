@@ -3,6 +3,7 @@ const etatEl = document.getElementById("etat");
 const btnJeton = document.getElementById("btn-creer-jeton");
 const blocJeton = document.getElementById("bloc-jeton");
 const valeurJeton = document.getElementById("valeur-jeton");
+const btnCopier = document.getElementById("btn-copier-jeton");
 
 let estTechnicien = false;
 
@@ -17,8 +18,15 @@ async function creerJeton() {
   }
   const data = await res.json();
   valeurJeton.textContent = "python agent\\agent.py --enroler " + data.jeton;
+  btnCopier.textContent = "Copier";
   blocJeton.hidden = false;
 }
+
+btnCopier.addEventListener("click", async () => {
+  if (!valeurJeton.textContent) return;
+  await navigator.clipboard.writeText(valeurJeton.textContent).catch(() => {});
+  btnCopier.textContent = "Copié !";
+});
 
 async function revoquerAgent(agentId) {
   const res = await fetch("/api/agents/" + encodeURIComponent(agentId) + "/revoquer", {
@@ -44,7 +52,7 @@ async function chargerAgents() {
       const td = document.createElement("td");
       td.colSpan = 5;
       td.className = "empty";
-      td.textContent = "Aucun agent enrôlé.";
+      td.textContent = "Aucun agent enrôlé pour l’instant.";
       tr.appendChild(td);
       corps.appendChild(tr);
     } else {

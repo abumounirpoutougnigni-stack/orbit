@@ -4,55 +4,104 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Orbit — Journal d’audit</title>
-  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/style.css?v=3">
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand"><span class="brand-dot"></span> Orbit</div>
-    <nav class="nav">
-      <a href="/alertes.html">Alertes</a>
-      <a href="/">Événements</a>
-      <a href="/agents.html">Agents</a>
-      <a href="/blocages.html">Blocages</a>
-      <a href="/protegees.html">Protégées</a>
-      <a href="/audit.html" class="active">Audit</a>
-    </nav>
-    <div class="user-bar">
-      <span id="utilisateur-badge" class="badge">...</span>
-      <button id="btn-deconnexion" type="button" class="secondary">Déconnexion</button>
-    </div>
-  </header>
-
-  <main class="container">
-    <div class="page-header">
-      <h1>Journal d’audit chaîné</h1>
-      <div class="controls">
-        <span id="badge-chaine" class="badge">Non vérifié</span>
-        <button id="btn-verifier" type="button">Vérifier la chaîne</button>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand-block">
+        <div class="brand"><span class="brand-dot"></span> Orbit</div>
+        <div class="brand-sub">Supervision PME</div>
       </div>
+
+      <nav class="nav">
+        <a href="/alertes.html">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/></svg>
+          Alertes
+        </a>
+        <a href="/">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+          Événements
+        </a>
+        <a href="/agents.html">
+          <svg class="icon" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+          Agents
+        </a>
+        <a href="/blocages.html">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></svg>
+          Blocages
+        </a>
+        <a href="/protegees.html">
+          <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          Protégées
+        </a>
+        <a href="/audit.html" class="active">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
+          Audit
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div id="etat-serveur" class="live-pill">
+          <span class="live-dot"></span>
+          <span id="etat-serveur-texte">Connexion...</span>
+        </div>
+        <div class="user-pill">
+          <span id="utilisateur-badge">...</span>
+          <span id="role-badge" class="badge">...</span>
+        </div>
+        <button id="btn-deconnexion" type="button" class="secondary full-width">Déconnexion</button>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <main class="container">
+        <div class="page-header">
+          <div class="page-title-group">
+            <h1>Journal d’audit chaîné</h1>
+            <p id="etat" class="page-subtitle">Chargement...</p>
+          </div>
+          <div class="header-actions">
+            <input id="recherche-audit" type="search" class="search-input" placeholder="Filtrer acteur, action, cible...">
+            <button id="btn-verifier" type="button">Vérifier l’intégrité</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="audit-hero">
+            <div>
+              <h2>Contrôle cryptographique SHA-256</h2>
+              <p class="meta">Chaque entrée est chaînée à la précédente pour révéler toute modification ou suppression.</p>
+            </div>
+            <span id="badge-chaine" class="badge">Non vérifié</span>
+          </div>
+          <div id="bloc-empreinte" class="token-box" hidden>
+            <span id="derniere-empreinte" class="mono"></span>
+            <button id="btn-copier-empreinte" type="button" class="secondary">Copier l’empreinte</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Date</th>
+                <th>Acteur</th>
+                <th>Action</th>
+                <th>Cible</th>
+                <th>Détail</th>
+                <th>Empreinte</th>
+              </tr>
+            </thead>
+            <tbody id="corps-audit"></tbody>
+          </table>
+        </div>
+      </main>
     </div>
+  </div>
 
-    <p id="etat" class="meta">Chargement...</p>
-
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>#</th>
-            <th>Date</th>
-            <th>Acteur</th>
-            <th>Action</th>
-            <th>Cible</th>
-            <th>Détail</th>
-            <th>Empreinte</th>
-          </tr>
-        </thead>
-        <tbody id="corps-audit"></tbody>
-      </table>
-    </div>
-  </main>
-
-  <script src="/commun.js"></script>
-  <script src="/audit.js"></script>
+  <script src="/commun.js?v=3"></script>
+  <script src="/audit.js?v=3"></script>
 </body>
 </html>

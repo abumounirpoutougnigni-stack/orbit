@@ -2,7 +2,7 @@ import threading
 import time
 from contextlib import asynccontextmanager
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
@@ -11,14 +11,15 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
+from .acces import exiger_role, utilisateur_connecte, verifier_csrf
 from .acces import routeur as routeur_acces
-from .acces import utilisateur_connecte
 from .administration import routeur as routeur_admin
+from .audit import ajouter_audit
 from .catalogue import charger_messages, charger_regles, rendre
 from .db import RACINE, Agent, Alerte, Base, Evenement, FabriqueSession, Utilisateur, moteur_sql
 from .enrolement import routeur as routeur_enrolement
 from .moteur import cycle
-from .notification import notifier
+from .notification import gravite_maximale, notifier
 from .ordres import routeur as routeur_ordres
 from .ordres import terminer_expires
 from .protocole import agent_authentifie, purger_nonces
@@ -40,6 +41,10 @@ class Lot(BaseModel):
     evenements: list[EvenementEntree] = Field(max_length=500)
 
 
+class StatutAlerte(BaseModel):
+    statut: Literal["nouvelle", "vue", "en_cours", "resolue", "faux_positif"]
+
+
 def obtenir_session():
     with FabriqueSession() as session:
         yield session
@@ -52,7 +57,7 @@ def boucle_moteur():
                 purger_nonces(session)
                 terminer_expires(session)
                 nouvelles = cycle(session, REGLES)
-                if nouvelles and notifier():
+                if nouvelles and notifier(gravite_maximale(nouvelles)):
                     for alerte in nouvelles:
                         alerte.notifiee = True
                     session.commit()
@@ -93,8 +98,7 @@ async def ajouter_entetes_securite(request: Request, call_next):
     reponse.headers["X-Content-Type-Options"] = "nosniff"
     reponse.headers["X-Frame-Options"] = "DENY"
     reponse.headers["Referrer-Policy"] = "no-referrer"
-    if request.url.path.startswith(("/api/", "/evenements", "/alertes")):
-        reponse.headers["Cache-Control"] = "no-store"
+    reponse.headers["Cache-Control"] = "no-store"
     return reponse
 
 
@@ -185,6 +189,23 @@ def detail_alerte(
         for e in sorted(lignes, key=lambda e: e.horodatage)
     ]
     return resultat
+
+
+@app.post("/alertes/{alerte_id}/statut")
+def changer_statut_alerte(
+    alerte_id: int,
+    donnees: StatutAlerte,
+    utilisateur: Utilisateur = Depends(exiger_role("gerant", "technicien")),
+    _csrf: None = Depends(verifier_csrf),
+    session: Session = Depends(obtenir_session),
+):
+    alerte = session.get(Alerte, alerte_id)
+    if alerte is None:
+        raise HTTPException(status_code=404, detail="Alerte introuvable")
+    alerte.statut = donnees.statut
+    ajouter_audit(session, utilisateur.nom, "alerte_statut", f"alerte:{alerte_id}", {"statut": donnees.statut})
+    session.commit()
+    return {"id": alerte.id, "statut": alerte.statut}
 
 
 @app.get("/sante")

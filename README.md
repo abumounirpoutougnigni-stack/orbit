@@ -4,118 +4,62 @@
 
 ---
 
-## 1. Objectif du projet
+## 1. Fonctionnalités complètes (Jalons 1 à 6)
 
-1. **Collecter** les événements de sécurité Windows (à commencer par les échecs de connexion `4625`) via un agent léger installé sur les postes surveillés.
-2. **Analyser** ces événements côté serveur à l’aide d’un moteur de règles YAML léger, reproductible et mesuré.
-3. **Alerter** le gérant en français simple (catalogue de messages sans IA générative) via une notification discrète et un tableau de bord protégé par double authentification (TOTP).
-4. **Réagir** de façon sécurisée (blocage IP temporaire et borné côté agent, sans port entrant ouvert).
-
----
-
-## 2. Arborescence du dépôt
-
-```text
-orbit/
-├── agent/                  # Agent Windows (collecte PowerShell + envoi Python)
-│   ├── agent.py
-│   └── collecte.ps1
-├── serveur/                # API d'ingestion FastAPI + connexion PostgreSQL
-│   └── app/main.py
-├── dashboard/              # Interface web de contrôle
-│   └── index.html
-├── docs/                   # Contrat de données et documentation technique
-│   └── contrat-donnees.md
-├── tests/
-│   ├── kit-labo/           # Scripts de labo (export 4625, lecture, simulation)
-│   └── jalon-2/            # Modèle et fiches de résultats par membre
-├── .env.example            # Modèle de configuration (sans secret)
-├── .gitignore
-├── .gitattributes
-└── requirements.txt
-```
+1. **Collecte Windows & résilience (`agent/`)** :
+   - Lecture des échecs de connexion (`4625`) via PowerShell (`collecte.ps1`).
+   - Surveillance du dossier sensible (`DOSSIER_SURVEILLE`, `watchdog`, SHA-256 et entropie) contre le chiffrement massif (`T1486`).
+   - Tampon hors-ligne SQLite (`tampon.db`) pour ne perdre aucun événement lors des coupures réseau.
+2. **Détection, catalogue & notifications (`serveur/`, `catalogue/`)** :
+   - 3 règles YAML mesurées : force brute (`T1110`), chiffrement massif (`T1486`), agent silencieux (`T1562`).
+   - Messages en français clair sans IA générative (`catalogue/messages.yaml`).
+   - Notification Telegram avec niveau de gravité uniquement (`[CRITIQUE]`, `[HAUTE]`, etc.), sans fuite de données.
+3. **Sécurité de bout en bout (`commun/`, `serveur/`)** :
+   - Transport HTTPS (`mkcert` en labo, `agent/ca.pem`).
+   - Enrôlement par jeton à usage unique et envois signés en HMAC-SHA256 + anti-rejeu (`nonces` + fenêtre 5 min).
+   - Connexion dashboard par mot de passe Argon2 + TOTP (QR code local) + codes de secours + verrouillage après 5 échecs.
+   - En-têtes CSP stricts (0 script/style intégré), protection CSRF, `textContent` uniquement.
+4. **Réponse sécurisée & audit (`agent/parefeu.py`, `serveur/app/ordres.py`, `chaine.py`)** :
+   - Ordres `bloquer_ip` et `lever_blocage` signés, récupérés en *pull* par l’agent, validés deux fois (`commun/ordres.py`), exécutés via `netsh` avec arguments séparés.
+   - Code TOTP neuf obligatoire, adresses protégées, plafond de 5 blocages actifs et expiration automatique.
+   - Journal d’audit chaîné par SHA-256 avec vérification d’intégrité.
 
 ---
 
-## 3. Prérequis
+## 2. Lancement rapide
 
-- **Windows 10 ou 11** (avec droits administrateur pour lire le journal `Security`)
-- **Git for Windows**
-- **Python 3.12** (`Add python.exe to PATH` coché)
-- **PostgreSQL** (base locale créée pour le projet)
-- **Audit Windows activé** sur « Ouverture de session » (`Succès et échec`) :
-  ```powershell
-  auditpol /set /subcategory:"{0CCE9215-69AE-11D9-BED3-505054503030}" /success:enable /failure:enable
-  ```
-
----
-
-## 4. Installation (à partir de zéro)
-
-### A. Cloner et préparer l’environnement Python
-
-```powershell
-git clone <URL_DU_DEPOT>
-cd orbit
-python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
-```
-
-*(Si PowerShell bloque l’activation du `.venv` : `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` une seule fois.)*
-
-### B. Configurer la base PostgreSQL et le fichier `.env`
-
-1. Dans PostgreSQL (`psql` ou pgAdmin), créer l’utilisateur et la base configurés par l’équipe.
-2. Copier `.env.example` vers `.env` :
+1. **Activer l’environnement et installer les dépendances** :
    ```powershell
-   Copy-Item .env.example .env
-   ```
-3. Renseigner `DATABASE_URL` dans `.env` (ne **jamais** commiter `.env`).
-4. Vérifier la connexion :
-   ```powershell
-   python -c "import os; from dotenv import load_dotenv; from sqlalchemy import create_engine, text; load_dotenv(); e = create_engine(os.environ['DATABASE_URL']); print(e.connect().execute(text('select 1')).scalar())"
-   ```
-
-### C. Préparer le compte et le partage de test (Jalon 1)
-
-Dans un PowerShell **en Administrateur** :
-
-```powershell
-New-LocalUser -Name "labo_test" -Password (Read-Host -AsSecureString "Mot de passe de labo_test") -PasswordNeverExpires
-New-Item -ItemType Directory -Path "C:\labo\comptabilite_test" -Force
-New-SmbShare -Name "comptabilite" -Path "C:\labo\comptabilite_test" -FullAccess "labo_test"
-```
-
----
-
-## 5. Lancer Orbit (Jalon 2)
-
-1. **Terminal 1 (PowerShell normal) — Démarrer le serveur API :**
-   ```powershell
-   cd C:\Users\pam20\orbit
    .venv\Scripts\activate
-   uvicorn serveur.app.main:app --reload
+   pip install -r requirements.txt
    ```
-   - Documentation API : `http://127.0.0.1:8000/docs`
-   - Dashboard : `http://127.0.0.1:8000/`
-
-2. **Terminal 2 (PowerShell en Administrateur) — Démarrer l’agent :**
+2. **Créer son utilisateur avec QR code TOTP** :
    ```powershell
-   cd C:\Users\pam20\orbit
-   .venv\Scripts\activate
+   python -m serveur.creer_utilisateur --nom mounir --role technicien
+   ```
+3. **Protéger le serveur et la passerelle** :
+   ```powershell
+   python -m serveur.proteger 192.168.1.216 "serveur"
+   python -m serveur.proteger 192.168.1.1 "passerelle"
+   ```
+4. **Lancer le serveur HTTPS** :
+   ```powershell
+   uvicorn serveur.app.main:app --host 127.0.0.1 --port 8000 --ssl-keyfile serveur\certs\serveur-key.pem --ssl-certfile serveur\certs\serveur.pem
+   ```
+5. **Enrôler et lancer l’agent (PowerShell Administrateur)** :
+   ```powershell
+   python agent\agent.py --enroler LE_JETON
    python agent\agent.py
    ```
-
-3. **Terminal 3 (optionnel) — Simuler des échecs de connexion :**
-   ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File tests\kit-labo\simuler-4625.ps1
-   ```
+6. **Ouvrir le dashboard** : `https://localhost:8000/alertes.html`
 
 ---
 
-## 6. Règles de contribution
+## 3. Tests automatiques et simulations
 
-- Aucun mot de passe, jeton ou `.env` dans Git.
-- Travailler sur une branche `feature/<nom>` ou `jalon-X/<sujet>` et passer par une Pull Request relue avant fusion dans `main`.
-- Toute modification du format des événements passe par une mise à jour de `docs/contrat-donnees.md`.
+```powershell
+python -m pytest tests -q
+python tests\simuler_attaque.py 203.0.113.50
+python tests\simuler_rancongiciel.py
+python tests\tester_refus_protocole.py
+```

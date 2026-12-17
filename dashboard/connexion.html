@@ -3,34 +3,37 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Orbit — Connexion</title>
-  <link rel="stylesheet" href="/style.css">
+  <title>Orbit — Connexion sécurisée</title>
+  <link rel="stylesheet" href="/style.css?v=3">
 </head>
 <body>
   <div class="login-shell">
     <form id="form-connexion" class="login-card">
-      <div class="brand"><span class="brand-dot"></span> Orbit</div>
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span>Orbit</span>
+      </div>
       <h1>Connexion sécurisée</h1>
-      <p class="meta">Mot de passe et code TOTP (ou code de secours)</p>
+      <p class="meta">Saisissez vos identifiants et le code à 6 chiffres de votre application d’authentification.</p>
 
       <div id="erreur-connexion" class="error-msg"></div>
 
       <div class="field">
         <label for="nom">Nom d’utilisateur</label>
-        <input id="nom" name="nom" type="text" autocomplete="username" required>
+        <input id="nom" name="nom" type="text" autocomplete="username" placeholder="mounir" required>
       </div>
       <div class="field">
         <label for="mot_de_passe">Mot de passe</label>
-        <input id="mot_de_passe" name="mot_de_passe" type="password" autocomplete="current-password" required>
+        <input id="mot_de_passe" name="mot_de_passe" type="password" autocomplete="current-password" placeholder="••••••••" required>
       </div>
       <div class="field">
         <label for="code_totp">Code TOTP (6 chiffres) ou code de secours</label>
-        <input id="code_totp" name="code_totp" type="text" autocomplete="one-time-code" required>
+        <input id="code_totp" name="code_totp" type="text" autocomplete="one-time-code" placeholder="123456" required>
       </div>
 
-      <button type="submit">Se connecter</button>
+      <button id="btn-submit" type="submit" class="full-width">Se connecter</button>
     </form>
   </div>
-  <script src="/connexion.js"></script>
+  <script src="/connexion.js?v=3"></script>
 </body>
 </html>

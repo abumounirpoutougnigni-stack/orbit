@@ -5,8 +5,8 @@ Ce guide explique en termes simples comment surveiller votre entreprise avec Orb
 ## 1. Recevoir une alerte
 
 - Lorsque Orbit détecte une activité suspecte (ex. plusieurs essais de mot de passe ratés), vous recevez sur Telegram :
-  > *« Vous avez un message important. Ouvrez votre tableau de bord. »*
-- Ce message ne contient volontairement **aucun détail** pour préserver la confidentialité de votre entreprise.
+  > *« [HAUTE] Vous avez un message important. Ouvrez votre tableau de bord. »* (ou `[CRITIQUE]`, `[MOYENNE]`, `[BASSE]`)
+- Ce message indique uniquement la gravité sans aucun détail sensible (ni machine, ni IP, ni compte) pour préserver la confidentialité de votre entreprise.
 
 ## 2. Se connecter au tableau de bord
 
