@@ -2,6 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 from serveur.app.catalogue import charger_messages, charger_regles, rendre
 from serveur.app.detection import detecter_succes_apres_echecs, detecter_unitaire
+from serveur.app.vague2 import calculer_cyber_score
 
 DEBUT = datetime(2026, 12, 17, 11, 0, 0, tzinfo=timezone.utc)
 
@@ -45,3 +46,15 @@ def test_catalogue_charge_toutes_les_regles_vague2():
         assert rid in regles
         r = rendre(rid, {"machine": "PC-COMPTA", "compte": "Administrateurs", "acteur": "intrus", "nombre": 4, "ip_source": "203.0.113.50"}, messages)
         assert "?" not in r["message"]
+
+
+def test_cyber_score_calcul():
+    assert calculer_cyber_score([])["score"] == 100
+    alertes = [
+        {"id": 1, "regle_id": "r1", "gravite": "critique", "statut": "nouvelle"},
+        {"id": 2, "regle_id": "r2", "gravite": "haute", "statut": "en_cours"},
+        {"id": 3, "regle_id": "r3", "gravite": "critique", "statut": "resolue"},
+    ]
+    res = calculer_cyber_score(alertes)
+    assert res["score"] == 100 - 15 - 8
+    assert len(res["penalites"]) == 2

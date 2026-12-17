@@ -145,3 +145,25 @@ class JournalAudit(Base):
     detail: Mapped[dict] = mapped_column(JSON, default=dict)
     precedente: Mapped[str] = mapped_column(String(64))
     empreinte: Mapped[str] = mapped_column(String(64))
+
+
+class CommentaireAlerte(Base):
+    __tablename__ = "commentaires_alertes"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    alerte_id: Mapped[int] = mapped_column(ForeignKey("alertes.id", ondelete="CASCADE"), index=True)
+    auteur: Mapped[str] = mapped_column(String(64))
+    texte: Mapped[str] = mapped_column(String(500))
+    cree_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ParametreRegle(Base):
+    __tablename__ = "parametres_regles"
+
+    regle_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    active: Mapped[bool] = mapped_column(default=True)
+    seuil: Mapped[int] = mapped_column()
+    fenetre_secondes: Mapped[int] = mapped_column()
+    mode_observation: Mapped[bool] = mapped_column(default=False)
+    modifie_par: Mapped[str] = mapped_column(String(64))
+    modifie_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

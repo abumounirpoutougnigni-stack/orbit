@@ -264,6 +264,9 @@ async function ouvrir(id) {
     blocDetail.appendChild(actions);
   }
 
+  const blocCom = await construireCommentaires(a.id);
+  blocDetail.appendChild(blocCom);
+
   const details = document.createElement("details");
   const resume = document.createElement("summary");
   resume.textContent = "Détails techniques (" + a.evenements.length + " événements liés)";
@@ -276,6 +279,60 @@ async function ouvrir(id) {
   blocDetail.appendChild(details);
   blocDetail.hidden = false;
   blocDetail.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+async function construireCommentaires(alerteId) {
+  const wrap = document.createElement("div");
+  wrap.className = "status-actions";
+  const titre = document.createElement("h3");
+  titre.textContent = "Commentaires";
+  wrap.appendChild(titre);
+
+  const listeEl = document.createElement("div");
+  listeEl.className = "meta";
+  const res = await fetch("/api/alertes/" + alerteId + "/commentaires");
+  if (res.ok) {
+    const coms = await res.json();
+    if (!coms.length) {
+      listeEl.textContent = "Aucun commentaire pour cet incident.";
+    } else {
+      for (const c of coms) {
+        const p = document.createElement("p");
+        p.textContent = "[" + formaterDate(c.cree_le) + "] " + c.auteur + " : " + c.texte;
+        listeEl.appendChild(p);
+      }
+    }
+  }
+  wrap.appendChild(listeEl);
+
+  if (utilisateurRole !== "lecture") {
+    const form = document.createElement("form");
+    form.className = "inline-form";
+    const f = document.createElement("div");
+    f.className = "field";
+    const inp = document.createElement("input");
+    inp.type = "text";
+    inp.maxLength = 500;
+    inp.required = true;
+    inp.placeholder = "Ajouter un commentaire (ex: employé vérifié)...";
+    f.appendChild(inp);
+    const btn = document.createElement("button");
+    btn.type = "submit";
+    btn.className = "secondary";
+    btn.textContent = "Commenter";
+    form.append(f, btn);
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const r = await fetch("/api/alertes/" + alerteId + "/commentaires", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": CSRF_TOKEN },
+        body: JSON.stringify({ texte: inp.value.trim() }),
+      });
+      if (r.ok) ouvrir(alerteId);
+    });
+    wrap.appendChild(form);
+  }
+  return wrap;
 }
 
 function filtrerListe(liste) {

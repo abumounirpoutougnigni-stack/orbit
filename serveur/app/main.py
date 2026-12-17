@@ -23,6 +23,7 @@ from .notification import gravite_maximale, notifier
 from .ordres import routeur as routeur_ordres
 from .ordres import terminer_expires
 from .protocole import agent_authentifie, purger_nonces
+from .vague2 import routeur as routeur_vague2
 
 REGLES = charger_regles()
 MESSAGES = charger_messages()
@@ -86,6 +87,7 @@ app.include_router(routeur_acces)
 app.include_router(routeur_enrolement)
 app.include_router(routeur_ordres)
 app.include_router(routeur_admin)
+app.include_router(routeur_vague2)
 
 
 @app.middleware("http")

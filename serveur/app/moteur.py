@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 
-from .db import Agent, Alerte, Evenement
+from .db import Agent, Alerte, Evenement, ParametreRegle
 from .detection import (
     detecter_agents_silencieux,
     detecter_chiffrement_fichiers,
@@ -51,10 +51,28 @@ def _detections_regle(session, regle, maintenant):
     return detecter_force_brute(evenements, regle)
 
 
+def _regles_effectives(session, regles):
+    overrides = {p.regle_id: p for p in session.execute(select(ParametreRegle)).scalars().all()}
+    effectives = []
+    for regle in regles.values():
+        ov = overrides.get(regle["id"])
+        if ov is not None:
+            if not ov.active:
+                continue
+            r = dict(regle)
+            r["seuil"] = ov.seuil
+            r["fenetre_secondes"] = ov.fenetre_secondes
+            r["_observation"] = ov.mode_observation
+            effectives.append(r)
+        else:
+            effectives.append(regle)
+    return effectives
+
+
 def cycle(session, regles, maintenant=None):
     maintenant = maintenant or datetime.now(timezone.utc)
     nouvelles = []
-    for regle in regles.values():
+    for regle in _regles_effectives(session, regles):
         for detection in _detections_regle(session, regle, maintenant):
             limite = maintenant - timedelta(seconds=regle["anti_repetition_secondes"])
             deja = session.execute(
@@ -67,8 +85,11 @@ def cycle(session, regles, maintenant=None):
             ).first()
             if deja:
                 continue
+            if regle.get("_observation"):
+                detection["statut"] = "observation"
             alerte = Alerte(**detection)
             session.add(alerte)
-            nouvelles.append(alerte)
+            if not regle.get("_observation"):
+                nouvelles.append(alerte)
     session.commit()
     return nouvelles
