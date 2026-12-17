@@ -1,0 +1,9 @@
+id: compte-cree-01
+titre: Nouveau compte utilisateur créé
+type: unitaire
+code: 4720
+gravite: haute
+seuil: 3
+fenetre_secondes: 60
+anti_repetition_secondes: 300
+mitre: T1136

@@ -1,0 +1,9 @@
+id: groupe-admin-01
+titre: Ajout à un groupe local sensible
+type: unitaire
+code: 4732
+gravite: critique
+seuil: 3
+fenetre_secondes: 60
+anti_repetition_secondes: 300
+mitre: T1098

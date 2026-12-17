@@ -1,0 +1,10 @@
+id: auth-compromis-01
+titre: Connexion réussie après plusieurs échecs
+type: succes_apres_echecs
+code: 4624
+gravite: critique
+seuil: 3
+fenetre_secondes: 300
+anti_repetition_secondes: 600
+mitre: T1078
+action_proposee: bloquer_ip

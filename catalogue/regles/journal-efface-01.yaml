@@ -1,0 +1,9 @@
+id: journal-efface-01
+titre: Journal de sécurité effacé
+type: unitaire
+code: 1102
+gravite: critique
+seuil: 3
+fenetre_secondes: 60
+anti_repetition_secondes: 300
+mitre: T1070

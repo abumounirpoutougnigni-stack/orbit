@@ -56,6 +56,75 @@ def detecter_force_brute(evenements, regle):
     return detections
 
 
+def detecter_unitaire(evenements, regle):
+    detections = []
+    for e in evenements:
+        if str(e["code"]) != str(regle["code"]):
+            continue
+        champs = e.get("champs") or {}
+        compte = str(champs.get("compte") or "-")
+        acteur = str(champs.get("acteur") or "inconnu")
+        detections.append(
+            {
+                "regle_id": regle["id"],
+                "agent_id": e["agent_id"],
+                "cle": f"{regle['code']}:{compte}",
+                "gravite": regle["gravite"],
+                "parametres": {
+                    "machine": champs.get("machine") or e["agent_id"],
+                    "compte": compte,
+                    "acteur": acteur,
+                    "dernier_evenement": e["horodatage"].isoformat(),
+                },
+                "evenements_lies": [e["id_evenement"]],
+            }
+        )
+    return detections
+
+
+def detecter_succes_apres_echecs(evenements, regle):
+    fenetre = timedelta(seconds=regle["fenetre_secondes"])
+    echecs = [e for e in evenements if str(e["code"]) == "4625"]
+    succes = [e for e in evenements if str(e["code"]) == "4624"]
+    detections = []
+    for s in sorted(succes, key=lambda x: x["horodatage"]):
+        cs = s.get("champs") or {}
+        ip_s = cs.get("ip_source")
+        compte_s = cs.get("compte")
+        correspondants = []
+        for e in echecs:
+            if e["agent_id"] != s["agent_id"]:
+                continue
+            delta = s["horodatage"] - e["horodatage"]
+            if delta < timedelta(0) or delta > fenetre:
+                continue
+            ce = e.get("champs") or {}
+            meme_ip = ip_s not in IP_ABSENTES and ce.get("ip_source") == ip_s
+            meme_compte = compte_s and ce.get("compte") == compte_s
+            if meme_ip or meme_compte:
+                correspondants.append(e)
+        if len(correspondants) < regle["seuil"]:
+            continue
+        cle = cle_regroupement(cs)
+        detections.append(
+            {
+                "regle_id": regle["id"],
+                "agent_id": s["agent_id"],
+                "cle": f"compromis:{cle}",
+                "gravite": regle["gravite"],
+                "parametres": {
+                    "machine": cs.get("machine") or s["agent_id"],
+                    "compte": str(compte_s or "inconnu"),
+                    "ip_source": "" if ip_s in IP_ABSENTES else str(ip_s),
+                    "nombre": len(correspondants),
+                    "dernier_evenement": s["horodatage"].isoformat(),
+                },
+                "evenements_lies": [e["id_evenement"] for e in correspondants] + [s["id_evenement"]],
+            }
+        )
+    return detections
+
+
 def detecter_agents_silencieux(agents, regle, maintenant):
     limite = timedelta(seconds=regle["fenetre_secondes"])
     detections = []
@@ -124,6 +193,75 @@ def detecter_chiffrement_fichiers(evenements, regle):
                     "dernier_evenement": meilleure[-1]["horodatage"].isoformat(),
                 },
                 "evenements_lies": [e["id_evenement"] for e in meilleure],
+            }
+        )
+    return detections
+
+
+def detecter_unitaire(evenements, regle):
+    detections = []
+    for e in evenements:
+        if str(e["code"]) != str(regle["code"]):
+            continue
+        champs = e.get("champs") or {}
+        compte = str(champs.get("compte") or "-")
+        acteur = str(champs.get("acteur") or "inconnu")
+        detections.append(
+            {
+                "regle_id": regle["id"],
+                "agent_id": e["agent_id"],
+                "cle": f"{regle['code']}:{compte}",
+                "gravite": regle["gravite"],
+                "parametres": {
+                    "machine": champs.get("machine") or e["agent_id"],
+                    "compte": compte,
+                    "acteur": acteur,
+                    "dernier_evenement": e["horodatage"].isoformat(),
+                },
+                "evenements_lies": [e["id_evenement"]],
+            }
+        )
+    return detections
+
+
+def detecter_succes_apres_echecs(evenements, regle):
+    fenetre = timedelta(seconds=regle["fenetre_secondes"])
+    echecs = [e for e in evenements if str(e["code"]) == "4625"]
+    succes = [e for e in evenements if str(e["code"]) == "4624"]
+    detections = []
+    for s in sorted(succes, key=lambda x: x["horodatage"]):
+        cs = s.get("champs") or {}
+        ip_s = cs.get("ip_source")
+        compte_s = cs.get("compte")
+        correspondants = []
+        for e in echecs:
+            if e["agent_id"] != s["agent_id"]:
+                continue
+            delta = s["horodatage"] - e["horodatage"]
+            if delta < timedelta(0) or delta > fenetre:
+                continue
+            ce = e.get("champs") or {}
+            meme_ip = ip_s not in IP_ABSENTES and ce.get("ip_source") == ip_s
+            meme_compte = compte_s and ce.get("compte") == compte_s
+            if meme_ip or meme_compte:
+                correspondants.append(e)
+        if len(correspondants) < regle["seuil"]:
+            continue
+        cle = cle_regroupement(cs)
+        detections.append(
+            {
+                "regle_id": regle["id"],
+                "agent_id": s["agent_id"],
+                "cle": f"compromis:{cle}",
+                "gravite": regle["gravite"],
+                "parametres": {
+                    "machine": cs.get("machine") or s["agent_id"],
+                    "compte": str(compte_s or "inconnu"),
+                    "ip_source": "" if ip_s in IP_ABSENTES else str(ip_s),
+                    "nombre": len(correspondants),
+                    "dernier_evenement": s["horodatage"].isoformat(),
+                },
+                "evenements_lies": [e["id_evenement"] for e in correspondants] + [s["id_evenement"]],
             }
         )
     return detections

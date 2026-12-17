@@ -15,3 +15,27 @@ ransomware-fichiers-01:
   message: "{machine} : {nombre} fichier{s} du dossier « {dossier} » modifié{s} ou renommé{s} en {duree} seconde{s_duree}."
   explication: "Un rançongiciel chiffre peut-être vos fichiers."
   conseil: "Débrancher immédiatement cet ordinateur du réseau et prévenir le responsable."
+
+auth-compromis-01:
+  titre: "Connexion réussie après échecs"
+  message: "{machine} : le compte « {compte} » s'est connecté depuis {origine} après {nombre} échec{s}."
+  explication: "Un attaquant a peut-être fini par trouver le mot de passe."
+  conseil: "Bloquer l'adresse si elle est suspecte et changer immédiatement le mot de passe du compte « {compte} »."
+
+compte-cree-01:
+  titre: "Nouveau compte créé"
+  message: "{machine} : le compte « {compte} » a été créé par « {acteur} »."
+  explication: "Un nouvel accès a été ajouté sur cet ordinateur."
+  conseil: "Vérifier que cette création est légitime ; sinon supprimer le compte et vérifier le poste."
+
+groupe-admin-01:
+  titre: "Ajout à un groupe local"
+  message: "{machine} : un compte a été ajouté au groupe « {compte} » par « {acteur} »."
+  explication: "Un utilisateur a peut-être reçu des droits d'administrateur."
+  conseil: "Contrôler les membres du groupe « {compte} » et retirer tout compte non autorisé."
+
+journal-efface-01:
+  titre: "Journal de sécurité effacé"
+  message: "{machine} : le journal de sécurité Windows a été vidé par « {acteur} »."
+  explication: "Quelqu'un a peut-être effacé ses traces après une intrusion."
+  conseil: "Isoler le poste pour vérification et changer les mots de passe d'administration."
