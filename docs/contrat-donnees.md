@@ -1,89 +1,61 @@
-# Orbit — Contrat de données v1.2 (Jalon 4)
+# Orbit — Contrat de données v1.3 (Jalon 5)
 
-Ce document définit le format d’échange entre l’agent Windows (`agent/`), l’API d’ingestion (`serveur/`) et le dashboard (`dashboard/`). Toute modification doit être relue par le chef technique (Rôle 1).
+Ce document définit les contrats d’échange entre l’agent Windows (`agent/`), l’API (`serveur/`) et le dashboard (`dashboard/`).
 
-## 1. Enrôlement d’un agent (`POST /enrolement`)
+## 1. Enrôlement et événements (`POST /enrolement`, `POST /evenements`)
 
-### Requête JSON (sans session, authentifiée par jeton à usage unique)
+Inchangés par rapport à la v1.2 (enveloppe `X-Agent-Id`, `X-Horodatage`, `X-Nonce`, `X-Signature`, taille max 1 Mo).
 
-```json
-{
-  "jeton": "MlcJ6Drlq7xvVfIn0SF0p_Y27Jq4W9Rs",
-  "nom": "PC-COMPTA"
-}
-```
+## 2. Ordres de blocage (`POST /api/ordres/blocage`, `POST /api/ordres/{id}/lever`)
 
-- `jeton` : 20 à 128 caractères, généré par un technicien (`/api/jetons-enrolement` ou `python -m serveur.creer_jeton`), valable 15 minutes, usage unique.
-- `nom` : 1 à 40 caractères (`^[A-Za-z0-9._-]+$`).
-
-### Réponse (`200 OK`)
+### Demande de blocage (dashboard → API)
 
 ```json
 {
-  "agent_id": "pc-compta-a1b2c3",
-  "secret": "9f86d081884c7d659a2feaa0c55ad015..."
+  "alerte_id": 12,
+  "ip": "203.0.113.50",
+  "duree_minutes": 15,
+  "code": "123456"
 }
 ```
 
-## 2. Envoi d’un lot d’événements (`POST /evenements`)
+- Exige une session valide (`gerant` ou `technicien`), `X-CSRF-Token`, et un **code TOTP neuf** (non utilisé à la connexion).
+- `duree_minutes` bornée entre `5` et `1440`.
+- `ip` doit être exactement l’adresse de l’alerte, non locale, et hors `adresses_protegees`.
 
-### Enveloppe de sécurité obligatoire (en-têtes HTTP)
+### Distribution signée à l’agent (`GET /api/agent/ordres`)
 
-| En-tête | Format | Rôle |
-| --- | --- | --- |
-| `X-Agent-Id` | Chaîne (max 64) | Identifiant de l’agent enrôlé (`agent_id`) |
-| `X-Horodatage` | Entier UNIX (secondes) | Heure d’envoi HTTP ; refusé si écart > 300 s |
-| `X-Nonce` | Chaîne hexadécimale (32 car.) | Numéro unique par requête ; refusé si déjà vu |
-| `X-Signature` | HMAC-SHA256 hexadécimal | Signature de `METHODE\nCHEMIN\nAGENT_ID\nHORODATAGE\nNONCE\nSHA256(corps)` |
+Authentifiée par `agent_authentifie` (HMAC-SHA256) :
 
-### Corps de la requête JSON
+```json
+[
+  {
+    "id": "01fcd02b-0220-4390-9284-0ebda24fe092",
+    "agent_id": "mounir-b411cb",
+    "action": "bloquer_ip",
+    "ip": "203.0.113.50",
+    "duree_minutes": 15,
+    "cible_ordre": null,
+    "remis_avant": 1797258000,
+    "signature": "9a8b7c..."
+  }
+]
+```
+
+- `signature` = HMAC-SHA256(secret_agent, `id\nagent_id\naction\nip\nduree_minutes\ncible_ordre\nremis_avant`).
+
+### Remontée de résultat (`POST /api/agent/ordres/{id}/resultat`)
 
 ```json
 {
-  "evenements": [
-    {
-      "id_evenement": "pc-compta-a1b2c3-1737033",
-      "agent_id": "pc-compta-a1b2c3",
-      "horodatage": "2026-12-04T08:49:01.180621Z",
-      "source": "securite_windows",
-      "code": "4625",
-      "champs": {
-        "machine": "PC-COMPTA",
-        "compte": "labo_test",
-        "type_connexion": "3",
-        "ip_source": "127.0.0.1",
-        "port": "51234",
-        "station": "PC-TEST",
-        "statut": "0xC000006D",
-        "sous_statut": "0xC000006A",
-        "processus": "C:\\Windows\\System32\\svchost.exe"
-      }
-    }
-  ]
+  "statut": "execute",
+  "detail": "règle Orbit-bloc-01fcd02b-... ajoutée"
 }
 ```
 
-- Chaque événement doit avoir `evenement.agent_id == X-Agent-Id` (`403` sinon).
-- Taille maximale du corps : `1 000 000` octets (`413` sinon).
+- Valeurs de `statut` autorisées : `execute`, `echec`, `refuse`, `termine`.
 
-### Réponse (`200 OK`)
+## 3. Adresses protégées et audit
 
-```json
-{
-  "recus": 5,
-  "nouveaux": 5
-}
-```
-
-## 3. Routes protégées du dashboard (cookie `orbit_session` requis)
-
-- `GET /evenements?limite=50` (`401` sans session)
-- `GET /alertes?limite=50` (`401` sans session)
-- `GET /alertes/{id}` (`401` sans session)
-- `GET /api/agents` (`401` sans session)
-- `POST /api/jetons-enrolement` (rôle `technicien` + `X-CSRF-Token`)
-- `POST /api/agents/{agent_id}/revoquer` (rôle `technicien` + `X-CSRF-Token`)
-
-## 4. État de santé (`GET /sante`)
-
-- Retourne `{"etat": "ok"}`.
+- `GET /api/protegees`, `POST /api/protegees`, `POST /api/protegees/{id}/supprimer` (TOTP neuf).
+- `GET /api/audit?limite=100` et `GET /api/audit/verification` (retourne `ok`, `entrees`, `premiere_incoherence`, `derniere_empreinte`).

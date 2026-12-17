@@ -1,13 +1,13 @@
-# Orbit — Analyse de risques de l’outil (v1 — Jalon 4)
+# Orbit — Analyse de risques de l’outil (v2 — Jalon 5)
 
-Un outil de cybersécurité dispose de privilèges élevés et constitue une cible prioritaire. Cette analyse recense les risques propres à **Orbit** et les mesures de réduction appliquées.
+Cette version intègre les risques liés aux **ordres de blocage** et à la modification du **pare-feu Windows**.
 
-| Actif / Flux | Menace | Impact | Mesure en place (Jalon 4) | Risque résiduel / Suite |
+| Actif / Flux | Menace | Impact | Mesure en place (Jalons 4 & 5) | Risque résiduel / Suite |
 | --- | --- | --- | --- | --- |
-| Flux Agent → API | Interception ou modification des journaux | Fuite de noms de comptes/IP ou injection de fausses alertes | HTTPS (`ca.pem`) + HMAC-SHA256 sur corps et en-têtes | Dérive d’horloge > 5 min sur le poste client |
-| Flux Agent → API | Rejeu d’un paquet valide | Déclenchement artificiel d’alertes | `X-Horodatage` (±5 min) + table `nonces` unique | Purge des nonces toutes les 5 s |
-| Poste client (`agent/secret.json`) | Lecture du secret par un utilisateur non admin | Usurpation d’identité de l’agent | Droits NTFS restreints via `icacls` (Administrateurs + Système) + révocation serveur | Compromission d’un compte administrateur local |
-| Serveur (`.env` : `CLE_AGENTS`, `CLE_FERNET`) | Vol du fichier `.env` | Compromission de tous les secrets agents et TOTP | `.env` hors Git, permissions locales | Chiffrement disque serveur recommandé (BitLocker) |
-| Dashboard web | Force brute sur la connexion | Accès aux alertes et à la gestion des agents | Argon2 + TOTP obligatoire + verrouillage 15 min après 5 échecs + `limiter` | Rotation des sessions et audit (Jalon 5) |
-| Dashboard web | XSS via un nom de compte ou machine piégé | Exécution de script dans le navigateur du gérant | `textContent` / `createTextNode` + CSP `script-src 'self'` | Aucun script intégré |
-| Dashboard web | CSRF sur révocation ou création de jeton | Action déclenchée à l’insu de l’administrateur | Cookie `SameSite=Lax` + en-tête `X-CSRF-Token` vérifié en temps constant | Re-validation TOTP sur actions critiques (Jalon 5) |
+| Flux Agent → API | Interception ou modification des journaux | Fuite ou fausses alertes | HTTPS (`ca.pem`) + HMAC-SHA256 sur corps et en-têtes | Dérive d’horloge > 5 min |
+| Flux Agent → API | Rejeu d’un paquet valide | Fausses alertes | `X-Horodatage` (±5 min) + table `nonces` unique | Purge des nonces toutes les 5 s |
+| Poste client (`agent/secret.json`, `blocages.json`) | Lecture ou altération locale | Usurpation d’agent | Droits NTFS restreints via `icacls` (Administrateurs + Système) + révocation | Compromission compte admin local |
+| Dashboard → API (`POST /api/ordres/blocage`) | Vol de session ou CSRF pour bloquer une IP | Coupure réseau d’un poste légitime | `SameSite=Lax` + `X-CSRF-Token` + **code TOTP neuf** obligatoire | Vol simultané du téléphone et de la session |
+| Base de données (`ordres`) | Modification malveillante d’un ordre en base | Blocage d’une adresse arbitraire (ex. passerelle) | Ordre signé en HMAC-SHA256 + revalidation locale `valider_adresse` + protection IP serveur | Clé `CLE_AGENTS` sur le serveur |
+| Pare-feu Windows (agent) | Injection de commande via `netsh` ou blocage massif | Exécution de code / déni de service interne | Arguments séparés, UUID strict, `ipaddress`, plafond 5 blocages, durée bornée, `nettoyer-blocages.ps1` | Connexions déjà établies avant blocage |
+| Journal d’audit (`journal_audit`) | Effacement de traces en base | Perte de preuve d’un abus | Chaînage SHA-256 + `with_for_update()` + vérification `/api/audit/verification` | Suppression des dernières lignes (ancrage externe hebdo) |
