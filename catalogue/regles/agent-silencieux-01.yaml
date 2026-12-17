@@ -1,0 +1,9 @@
+id: agent-silencieux-01
+titre: Agent silencieux
+type: silence
+code: signal_vie
+gravite: moyenne
+seuil: 5
+fenetre_secondes: 300
+anti_repetition_secondes: 1800
+mitre: T1562

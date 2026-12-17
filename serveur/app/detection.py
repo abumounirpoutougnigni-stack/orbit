@@ -54,3 +54,33 @@ def detecter_force_brute(evenements, regle):
             }
         )
     return detections
+
+
+def detecter_agents_silencieux(agents, regle, maintenant):
+    limite = timedelta(seconds=regle["fenetre_secondes"])
+    detections = []
+    for a in agents:
+        if not a.get("actif", True):
+            continue
+        derniere = a.get("derniere_activite")
+        if derniere is None:
+            continue
+        ecart = maintenant - derniere
+        if ecart < limite:
+            continue
+        minutes = max(1, round(ecart.total_seconds() / 60))
+        detections.append(
+            {
+                "regle_id": regle["id"],
+                "agent_id": a["agent_id"],
+                "cle": "silence",
+                "gravite": regle["gravite"],
+                "parametres": {
+                    "machine": a.get("nom") or a["agent_id"],
+                    "minutes": minutes,
+                    "dernier_evenement": derniere.isoformat(),
+                },
+                "evenements_lies": [],
+            }
+        )
+    return detections

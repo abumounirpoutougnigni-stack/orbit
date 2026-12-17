@@ -55,8 +55,10 @@ def rendre(regle_id, parametres, messages):
     p = _Parametres({cle: str(valeur) for cle, valeur in parametres.items()})
     nombre = int(parametres.get("nombre", 1) or 1)
     duree = int(parametres.get("duree", 1) or 1)
+    minutes = int(parametres.get("minutes", 1) or 1)
     p["s"] = "" if nombre <= 1 else "s"
     p["s_duree"] = "" if duree <= 1 else "s"
+    p["s_minutes"] = "" if minutes <= 1 else "s"
     ip = parametres.get("ip_source")
     p["origine"] = f"l'adresse {ip}" if ip else "l'ordinateur lui-même"
     return {champ: modele[champ].format_map(p) for champ in CHAMPS_MESSAGE}

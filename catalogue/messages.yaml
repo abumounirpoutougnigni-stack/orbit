@@ -3,3 +3,9 @@ auth-bruteforce-01:
   message: "{machine} : {nombre} tentative{s} de connexion échouée{s} en {duree} seconde{s_duree} depuis {origine}, sur le compte « {compte} »."
   explication: "Quelqu'un essaie de deviner un mot de passe."
   conseil: "Bloquer l'adresse et changer le mot de passe du compte visé."
+
+agent-silencieux-01:
+  titre: "Machine silencieuse"
+  message: "{machine} ne répond plus depuis {minutes} minute{s_minutes}."
+  explication: "Coupure de courant, d'Internet ou arrêt volontaire de la protection."
+  conseil: "Vérifier que l'ordinateur est allumé, connecté au réseau et que l'agent Orbit est démarré."
