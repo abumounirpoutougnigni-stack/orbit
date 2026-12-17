@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Orbit — Journal d’audit</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-dot"></span> Orbit</div>
+    <nav class="nav">
+      <a href="/alertes.html">Alertes</a>
+      <a href="/">Événements</a>
+      <a href="/agents.html">Agents</a>
+      <a href="/blocages.html">Blocages</a>
+      <a href="/protegees.html">Protégées</a>
+      <a href="/audit.html" class="active">Audit</a>
+    </nav>
+    <div class="user-bar">
+      <span id="utilisateur-badge" class="badge">...</span>
+      <button id="btn-deconnexion" type="button" class="secondary">Déconnexion</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="page-header">
+      <h1>Journal d’audit chaîné</h1>
+      <div class="controls">
+        <span id="badge-chaine" class="badge">Non vérifié</span>
+        <button id="btn-verifier" type="button">Vérifier la chaîne</button>
+      </div>
+    </div>
+
+    <p id="etat" class="meta">Chargement...</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Date</th>
+            <th>Acteur</th>
+            <th>Action</th>
+            <th>Cible</th>
+            <th>Détail</th>
+            <th>Empreinte</th>
+          </tr>
+        </thead>
+        <tbody id="corps-audit"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <script src="/commun.js"></script>
+  <script src="/audit.js"></script>
+</body>
+</html>

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Orbit — Adresses protégées</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-dot"></span> Orbit</div>
+    <nav class="nav">
+      <a href="/alertes.html">Alertes</a>
+      <a href="/">Événements</a>
+      <a href="/agents.html">Agents</a>
+      <a href="/blocages.html">Blocages</a>
+      <a href="/protegees.html" class="active">Protégées</a>
+      <a href="/audit.html">Audit</a>
+    </nav>
+    <div class="user-bar">
+      <span id="utilisateur-badge" class="badge">...</span>
+      <button id="btn-deconnexion" type="button" class="secondary">Déconnexion</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="page-header">
+      <h1>Adresses protégées (liste blanche)</h1>
+    </div>
+
+    <div id="bloc-ajout" class="card" hidden>
+      <h2>Protéger une adresse ou un réseau</h2>
+      <form id="form-ajout" class="inline-form">
+        <div class="field">
+          <label for="reseau">Adresse IP ou réseau CIDR</label>
+          <input id="reseau" type="text" required placeholder="192.168.1.1">
+        </div>
+        <div class="field">
+          <label for="note">Note</label>
+          <input id="note" type="text" maxlength="120" placeholder="passerelle">
+        </div>
+        <button type="submit">Protéger</button>
+      </form>
+      <div id="ajout-msg" class="meta"></div>
+    </div>
+
+    <div id="bloc-suppr" class="card" hidden>
+      <h2>Retirer la protection : <span id="suppr-reseau" class="mono"></span></h2>
+      <form id="form-suppr" class="inline-form">
+        <div class="field">
+          <label for="suppr-code">Nouveau code TOTP (6 chiffres)</label>
+          <input id="suppr-code" type="text" maxlength="6" required placeholder="123456">
+        </div>
+        <button type="submit" class="danger">Confirmer la suppression</button>
+        <button id="btn-annuler-suppr" type="button" class="secondary">Annuler</button>
+      </form>
+      <div id="suppr-msg" class="meta"></div>
+    </div>
+
+    <p id="etat" class="meta">Chargement...</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Adresse / Réseau</th>
+            <th>Note</th>
+            <th>Ajoutée par</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="corps-protegees"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <script src="/commun.js"></script>
+  <script src="/protegees.js"></script>
+</body>
+</html>

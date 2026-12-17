@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Orbit — Blocages</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-dot"></span> Orbit</div>
+    <nav class="nav">
+      <a href="/alertes.html">Alertes</a>
+      <a href="/">Événements</a>
+      <a href="/agents.html">Agents</a>
+      <a href="/blocages.html" class="active">Blocages</a>
+      <a href="/protegees.html">Protégées</a>
+      <a href="/audit.html">Audit</a>
+    </nav>
+    <div class="user-bar">
+      <span id="utilisateur-badge" class="badge">...</span>
+      <button id="btn-deconnexion" type="button" class="secondary">Déconnexion</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="page-header">
+      <h1>Ordres de blocage</h1>
+      <button id="btn-rafraichir" type="button">Rafraîchir</button>
+    </div>
+
+    <div id="bloc-lever" class="card" hidden>
+      <h2>Lever le blocage : <span id="lever-ip" class="mono"></span></h2>
+      <form id="form-lever" class="inline-form">
+        <div class="field">
+          <label for="lever-code">Nouveau code TOTP (6 chiffres)</label>
+          <input id="lever-code" type="text" maxlength="6" required placeholder="123456">
+        </div>
+        <button type="submit">Confirmer la levée</button>
+        <button id="btn-annuler-lever" type="button" class="secondary">Annuler</button>
+      </form>
+      <div id="lever-msg" class="meta"></div>
+    </div>
+
+    <p id="etat" class="meta">Chargement...</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Agent</th>
+            <th>Action</th>
+            <th>IP</th>
+            <th>Durée</th>
+            <th>Statut</th>
+            <th>Résultat</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="corps-ordres"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <script src="/commun.js"></script>
+  <script src="/blocages.js"></script>
+</body>
+</html>
