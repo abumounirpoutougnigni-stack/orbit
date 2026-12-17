@@ -16,6 +16,7 @@ sys.path.insert(0, str(RACINE))
 sys.path.insert(0, str(DOSSIER))
 
 from commun.signature import signer  # noqa: E402
+from fichiers import demarrer_surveillance, vider_file_fichiers  # noqa: E402
 from parefeu import (  # noqa: E402
     adresses_locales_protegees,
     appliquer_ordre,
@@ -28,6 +29,7 @@ load_dotenv()
 
 SERVEUR = os.getenv("SERVEUR_URL", "https://127.0.0.1:8000").rstrip("/")
 INTERVALLE = int(os.getenv("INTERVALLE_SECONDES", "5"))
+DOSSIER_SURVEILLE = os.getenv("DOSSIER_SURVEILLE", r"C:\labo\comptabilite_test")
 
 FICHIER_ETAT = DOSSIER / "etat.json"
 FICHIER_SECRET = DOSSIER / "secret.json"
@@ -168,29 +170,40 @@ def boucle():
     identite = charger_identite()
     etat = lire_etat()
     protegees = adresses_locales_protegees(SERVEUR)
+    observer, file_fichiers = demarrer_surveillance(identite["agent_id"], DOSSIER_SURVEILLE)
+    if observer is not None:
+        print(f"Surveillance fichiers active sur {DOSSIER_SURVEILLE}")
     print(f"Agent {identite['agent_id']} démarré, serveur {SERVEUR}, tous les {INTERVALLE} s")
-    while True:
-        try:
-            depuis = 60 if etat["dernier_record_id"] == 0 else 0
-            bruts = collecter(etat["dernier_record_id"], depuis)
-            if bruts:
-                lot = [convertir(b, identite["agent_id"]) for b in bruts]
-                empiler(lot)
-                etat["dernier_record_id"] = max(b["record_id"] for b in bruts)
-                ecrire_etat(etat)
-        except (RuntimeError, json.JSONDecodeError) as erreur:
-            print(f"Erreur collecte : {type(erreur).__name__}", file=sys.stderr)
+    try:
+        while True:
+            try:
+                depuis = 60 if etat["dernier_record_id"] == 0 else 0
+                bruts = collecter(etat["dernier_record_id"], depuis)
+                if bruts:
+                    lot = [convertir(b, identite["agent_id"]) for b in bruts]
+                    empiler(lot)
+                    etat["dernier_record_id"] = max(b["record_id"] for b in bruts)
+                    ecrire_etat(etat)
+                evenements_fichiers = vider_file_fichiers(file_fichiers)
+                if evenements_fichiers:
+                    empiler(evenements_fichiers)
+            except (RuntimeError, json.JSONDecodeError) as erreur:
+                print(f"Erreur collecte : {type(erreur).__name__}", file=sys.stderr)
 
-        try:
-            vider_tampon(identite)
-            traiter_ordres(identite, protegees)
-        except (httpx.HTTPError, json.JSONDecodeError) as erreur:
-            en_attente = compter()
-            print(
-                f"Serveur injoignable ({type(erreur).__name__}) — {en_attente} événement(s) en tampon",
-                file=sys.stderr,
-            )
-        time.sleep(INTERVALLE)
+            try:
+                vider_tampon(identite)
+                traiter_ordres(identite, protegees)
+            except (httpx.HTTPError, json.JSONDecodeError) as erreur:
+                en_attente = compter()
+                print(
+                    f"Serveur injoignable ({type(erreur).__name__}) — {en_attente} événement(s) en tampon",
+                    file=sys.stderr,
+                )
+            time.sleep(INTERVALLE)
+    finally:
+        if observer is not None:
+            observer.stop()
+            observer.join(timeout=2)
 
 
 if __name__ == "__main__":

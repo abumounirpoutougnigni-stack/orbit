@@ -11,3 +11,5 @@ argon2-cffi
 pyotp
 cryptography
 qrcode
+watchdog
+

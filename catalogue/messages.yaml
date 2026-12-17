@@ -9,3 +9,9 @@ agent-silencieux-01:
   message: "{machine} ne répond plus depuis {minutes} minute{s_minutes}."
   explication: "Coupure de courant, d'Internet ou arrêt volontaire de la protection."
   conseil: "Vérifier que l'ordinateur est allumé, connecté au réseau et que l'agent Orbit est démarré."
+
+ransomware-fichiers-01:
+  titre: "Modifications massives de fichiers"
+  message: "{machine} : {nombre} fichier{s} du dossier « {dossier} » modifié{s} ou renommé{s} en {duree} seconde{s_duree}."
+  explication: "Un rançongiciel chiffre peut-être vos fichiers."
+  conseil: "Débrancher immédiatement cet ordinateur du réseau et prévenir le responsable."

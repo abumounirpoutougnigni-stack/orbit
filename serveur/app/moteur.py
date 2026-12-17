@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import select
 
 from .db import Agent, Alerte, Evenement
-from .detection import detecter_agents_silencieux, detecter_force_brute
+from .detection import detecter_agents_silencieux, detecter_chiffrement_fichiers, detecter_force_brute
 
 
 def _detections_regle(session, regle, maintenant):
@@ -17,9 +17,12 @@ def _detections_regle(session, regle, maintenant):
         return detecter_agents_silencieux(agents, regle, maintenant)
 
     depuis = maintenant - timedelta(seconds=max(2 * regle["fenetre_secondes"], 120))
-    requete = select(Evenement).where(
-        Evenement.code == str(regle["code"]), Evenement.recu_le >= depuis
-    )
+    if type_regle == "fichiers":
+        requete = select(Evenement).where(Evenement.source == "fichiers", Evenement.recu_le >= depuis)
+    else:
+        requete = select(Evenement).where(
+            Evenement.code == str(regle["code"]), Evenement.recu_le >= depuis
+        )
     lignes = session.execute(requete).scalars().all()
     evenements = [
         {
@@ -31,6 +34,8 @@ def _detections_regle(session, regle, maintenant):
         }
         for e in lignes
     ]
+    if type_regle == "fichiers":
+        return detecter_chiffrement_fichiers(evenements, regle)
     return detecter_force_brute(evenements, regle)
 
 

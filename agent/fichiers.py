@@ -1,0 +1,110 @@
+import hashlib
+import math
+import os
+import queue
+import secrets
+from collections import Counter
+from datetime import datetime, timezone
+from pathlib import Path
+
+from watchdog.events import FileSystemEventHandler
+from watchdog.observers import Observer
+
+TAILLE_ECHANTILLON = 65536
+SEUIL_ENTROPIE = 7.2
+
+
+def empreinte_sha256(chemin: Path) -> str:
+    h = hashlib.sha256()
+    try:
+        with chemin.open("rb") as f:
+            while bloc := f.read(TAILLE_ECHANTILLON):
+                h.update(bloc)
+        return h.hexdigest()
+    except OSError:
+        return ""
+
+
+def entropie_shannon(chemin: Path) -> float:
+    try:
+        with chemin.open("rb") as f:
+            donnees = f.read(TAILLE_ECHANTILLON)
+    except OSError:
+        return 0.0
+    if not donnees:
+        return 0.0
+    total = len(donnees)
+    comptes = Counter(donnees)
+    return round(-sum((c / total) * math.log2(c / total) for c in comptes.values()), 2)
+
+
+class _ObservateurFichiers(FileSystemEventHandler):
+    def __init__(self, agent_id: str, dossier: Path, file_evenements: queue.Queue):
+        self.agent_id = agent_id
+        self.dossier = dossier
+        self.file = file_evenements
+        self.machine = os.getenv("COMPUTERNAME", agent_id)
+
+    def _pousser(self, action: str, chemin: Path, extension_changee: bool = False):
+        if chemin.is_dir():
+            return
+        ent = entropie_shannon(chemin)
+        try:
+            rel = str(chemin.relative_to(self.dossier))
+        except ValueError:
+            rel = chemin.name
+        self.file.put(
+            {
+                "id_evenement": f"{self.agent_id}-fic-{secrets.token_hex(6)}",
+                "agent_id": self.agent_id,
+                "horodatage": datetime.now(timezone.utc).isoformat(),
+                "source": "fichiers",
+                "code": action,
+                "champs": {
+                    "machine": self.machine,
+                    "dossier": self.dossier.name,
+                    "chemin": rel,
+                    "extension_changee": extension_changee,
+                    "entropie": ent,
+                    "forte_entropie": ent >= SEUIL_ENTROPIE,
+                    "empreinte_sha256": empreinte_sha256(chemin),
+                },
+            }
+        )
+
+    def on_created(self, event):
+        if not event.is_directory:
+            self._pousser("modifie", Path(event.src_path), False)
+
+    def on_modified(self, event):
+        if not event.is_directory:
+            self._pousser("modifie", Path(event.src_path), False)
+
+    def on_moved(self, event):
+        if not event.is_directory:
+            src = Path(event.src_path)
+            dst = Path(event.dest_path)
+            self._pousser("renomme", dst, src.suffix.lower() != dst.suffix.lower())
+
+
+def demarrer_surveillance(agent_id: str, dossier_str: str):
+    dossier = Path(dossier_str)
+    if not dossier.exists():
+        return None, None
+    file_ev: queue.Queue = queue.Queue()
+    observer = Observer()
+    observer.schedule(_ObservateurFichiers(agent_id, dossier, file_ev), str(dossier), recursive=True)
+    observer.start()
+    return observer, file_ev
+
+
+def vider_file_fichiers(file_ev: queue.Queue | None, limite: int = 200) -> list[dict]:
+    if file_ev is None:
+        return []
+    lot = []
+    while len(lot) < limite:
+        try:
+            lot.append(file_ev.get_nowait())
+        except queue.Empty:
+            break
+    return lot

@@ -1,0 +1,9 @@
+id: ransomware-fichiers-01
+titre: Modifications massives de fichiers
+type: fichiers
+code: fichiers
+gravite: critique
+seuil: 20
+fenetre_secondes: 30
+anti_repetition_secondes: 600
+mitre: T1486

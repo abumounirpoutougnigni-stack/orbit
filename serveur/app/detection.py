@@ -84,3 +84,46 @@ def detecter_agents_silencieux(agents, regle, maintenant):
             }
         )
     return detections
+
+
+def detecter_chiffrement_fichiers(evenements, regle):
+    fenetre = timedelta(seconds=regle["fenetre_secondes"])
+    groupes = defaultdict(list)
+    for e in evenements:
+        champs = e.get("champs") or {}
+        if not (champs.get("extension_changee") or champs.get("forte_entropie")):
+            continue
+        dossier = str(champs.get("dossier") or "inconnu")
+        groupes[(e["agent_id"], dossier)].append(e)
+
+    detections = []
+    for (agent_id, dossier), liste in groupes.items():
+        liste.sort(key=lambda e: e["horodatage"])
+        meilleure = []
+        debut = 0
+        for fin in range(len(liste)):
+            while liste[fin]["horodatage"] - liste[debut]["horodatage"] > fenetre:
+                debut += 1
+            if fin - debut + 1 > len(meilleure):
+                meilleure = liste[debut : fin + 1]
+        if len(meilleure) < regle["seuil"]:
+            continue
+        duree = (meilleure[-1]["horodatage"] - meilleure[0]["horodatage"]).total_seconds()
+        premier = meilleure[0]["champs"]
+        detections.append(
+            {
+                "regle_id": regle["id"],
+                "agent_id": agent_id,
+                "cle": f"dossier:{dossier}",
+                "gravite": regle["gravite"],
+                "parametres": {
+                    "machine": premier.get("machine") or agent_id,
+                    "nombre": len(meilleure),
+                    "duree": max(1, round(duree)),
+                    "dossier": dossier,
+                    "dernier_evenement": meilleure[-1]["horodatage"].isoformat(),
+                },
+                "evenements_lies": [e["id_evenement"] for e in meilleure],
+            }
+        )
+    return detections
