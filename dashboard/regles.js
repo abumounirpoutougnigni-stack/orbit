@@ -8,6 +8,7 @@ const blocPenalites = document.getElementById("bloc-penalites");
 const listePenalites = document.getElementById("liste-penalites");
 
 const blocEditer = document.getElementById("bloc-editer");
+const regleBanniere = document.getElementById("regle-banniere");
 const editTitre = document.getElementById("edit-titre");
 const formRegle = document.getElementById("form-regle");
 const editActive = document.getElementById("edit-active");
@@ -119,9 +120,11 @@ formRegle.addEventListener("submit", async (e) => {
   });
   const data = await res.json().catch(() => ({}));
   if (res.ok) {
-    editMsg.className = "success-msg";
-    editMsg.textContent = "Règle mise à jour.";
+    blocEditer.hidden = true;
+    regleBanniere.hidden = false;
+    regleBanniere.textContent = "Règle « " + editTitre.textContent + " » mise à jour (seuil " + editSeuil.value + ", fenêtre " + editFenetre.value + " s).";
     editCode.value = "";
+    regleEnCours = null;
     chargerRegles();
   } else {
     editMsg.className = "error-msg";

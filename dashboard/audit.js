@@ -58,13 +58,16 @@ function afficherAudit() {
   } else {
     for (const e of entrees) {
       const tr = document.createElement("tr");
-      tr.appendChild(cellule(String(e.id), "mono"));
-      tr.appendChild(cellule(formaterDate(e.horodatage)));
-      tr.appendChild(cellule(e.acteur));
-      tr.appendChild(cellule(e.action, "mono"));
-      tr.appendChild(cellule(e.cible || "-", "mono"));
-      tr.appendChild(cellule(JSON.stringify(e.detail || {}), "mono"));
-      tr.appendChild(cellule(e.empreinte.slice(0, 14) + "…", "mono"));
+      tr.appendChild(cellule(String(e.id), "mono nowrap"));
+      tr.appendChild(cellule(formaterDate(e.horodatage), "nowrap"));
+      tr.appendChild(cellule(e.acteur, "nowrap"));
+      tr.appendChild(cellule(e.action, "mono nowrap"));
+      tr.appendChild(cellule(e.cible || "-", "mono truncate"));
+      const detailTxt = JSON.stringify(e.detail || {});
+      const tdDetail = cellule(detailTxt === "{}" ? "-" : detailTxt, "mono truncate");
+      tdDetail.title = detailTxt;
+      tr.appendChild(tdDetail);
+      tr.appendChild(cellule(e.empreinte.slice(0, 12) + "…", "mono nowrap"));
       corps.appendChild(tr);
     }
   }

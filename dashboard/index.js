@@ -21,14 +21,7 @@ function afficherEvenements() {
   const liste = q
     ? tousEvenements.filter((ev) => {
         const c = ev.champs || {};
-        const txt = [
-          c.machine || ev.agent_id,
-          ev.code,
-          c.compte,
-          c.chemin,
-          c.ip_source,
-          c.sous_statut,
-        ]
+        const txt = [c.machine || ev.agent_id, ev.code, c.compte, c.chemin, c.ip_source, c.sous_statut]
           .join(" ")
           .toLowerCase();
         return txt.includes(q);
@@ -39,7 +32,7 @@ function afficherEvenements() {
   if (!liste.length) {
     const tr = document.createElement("tr");
     const td = document.createElement("td");
-    td.colSpan = 9;
+    td.colSpan = 7;
     td.className = "empty";
     td.textContent = "Aucun événement correspondant.";
     tr.appendChild(td);
@@ -51,8 +44,7 @@ function afficherEvenements() {
   for (const ev of liste) {
     const c = ev.champs || {};
     const tr = document.createElement("tr");
-    tr.appendChild(cellule(formaterDate(ev.horodatage)));
-    tr.appendChild(cellule(formaterDate(ev.recu_le)));
+    tr.appendChild(cellule(formaterDate(ev.horodatage), "nowrap"));
 
     const tdDelai = document.createElement("td");
     const d = calculerDelai(ev.horodatage, ev.recu_le);
@@ -62,12 +54,19 @@ function afficherEvenements() {
     tdDelai.appendChild(badgeD);
     tr.appendChild(tdDelai);
 
-    tr.appendChild(cellule(c.machine || ev.agent_id, "mono"));
-    tr.appendChild(cellule(ev.code, "mono"));
-    tr.appendChild(cellule(c.compte || c.chemin || "-"));
-    tr.appendChild(cellule(c.type_connexion || ev.source, "mono"));
-    tr.appendChild(cellule(c.ip_source || (c.entropie !== undefined ? "entropie " + c.entropie : "-"), "mono"));
-    tr.appendChild(cellule(c.sous_statut || (c.forte_entropie ? "forte entropie" : "-"), "mono"));
+    tr.appendChild(cellule(c.machine || ev.agent_id, "mono nowrap"));
+    tr.appendChild(cellule(ev.code, "mono nowrap"));
+
+    const cible = c.compte || c.chemin || "-";
+    const tdCible = cellule(cible, "truncate");
+    tdCible.title = cible;
+    tr.appendChild(tdCible);
+
+    const origine = c.ip_source || (c.entropie !== undefined ? "entropie " + c.entropie : "-");
+    tr.appendChild(cellule(origine, "mono nowrap"));
+
+    const detail = c.sous_statut || (c.forte_entropie ? "forte entropie" : c.type_connexion ? "type " + c.type_connexion : "-");
+    tr.appendChild(cellule(detail, "mono nowrap"));
     corps.appendChild(tr);
   }
 

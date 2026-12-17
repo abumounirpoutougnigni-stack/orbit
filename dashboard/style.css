@@ -31,6 +31,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 html, body {
   margin: 0;
   padding: 0;
@@ -405,6 +409,7 @@ h3 {
   border-radius: 999px;
   font-size: 0.78rem;
   font-weight: 600;
+  white-space: nowrap;
   background: var(--surface-elevated);
   border: 1px solid var(--border);
   color: var(--text-soft);
@@ -616,14 +621,25 @@ button.full-width {
 table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.89rem;
-  min-width: 680px;
+  font-size: 0.85rem;
 }
 
 th, td {
   text-align: left;
-  padding: 12px 16px;
+  padding: 10px 12px;
   border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.truncate {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 th {
