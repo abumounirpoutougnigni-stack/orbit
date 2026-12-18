@@ -13,3 +13,5 @@ serveur/certs/
 agent/secret.json
 agent/ca.pem
 agent/blocages.json
+dist/
+

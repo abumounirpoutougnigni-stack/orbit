@@ -26,9 +26,13 @@ Ce script automatise :
 
 ## 2. Installer l’agent sur chaque poste Windows de la PME
 
-1. Copiez **uniquement** `agent\ca.pem` depuis le serveur vers le poste client.
+1. Sur le serveur, générez le dossier client minimal prêt pour clé USB :
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File infra\preparer-kit-agent.ps1
+   ```
+   *(Crée `dist\orbit-agent\` avec uniquement les fichiers nécessaires et `agent\ca.pem`, sans aucun secret ni code serveur.)*
 2. Créez un jeton d’enrôlement depuis le dashboard (**Agents → Créer un jeton**).
-3. Sur le poste PME, dans PowerShell **en Administrateur** :
+3. Copiez `dist\orbit-agent\` sur le poste PME, puis dans PowerShell **en Administrateur** :
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File infra\installer-agent.ps1 -ServeurUrl "https://192.168.1.216:8000" -Jeton "LE_JETON" -DossierSurveille "C:\Comptabilite"
