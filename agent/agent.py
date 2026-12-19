@@ -34,21 +34,26 @@ DOSSIER_SURVEILLE = os.getenv("DOSSIER_SURVEILLE", r"C:\labo\comptabilite_test")
 FICHIER_ETAT = DOSSIER / "etat.json"
 FICHIER_SECRET = DOSSIER / "secret.json"
 FICHIER_CA = DOSSIER / "ca.pem"
+FICHIER_JETON_INSTALL = RACINE / "jeton_installation.txt"
 SCRIPT = DOSSIER / "collecte.ps1"
 
 
-def verifier_ca():
-    if not FICHIER_CA.exists():
-        sys.exit("Fichier agent\\ca.pem introuvable : copiez le certificat public de l'autorité locale.")
+def tls_verify():
+    if FICHIER_CA.exists():
+        return str(FICHIER_CA)
+    if SERVEUR.startswith("https://"):
+        return True
+    if os.getenv("ORBIT_ALLOW_HTTP") == "1":
+        return False
+    sys.exit("Serveur HTTPS requis (ou copiez agent\\ca.pem pour un certificat local).")
 
 
 def enroler(jeton):
-    verifier_ca()
     nom = os.getenv("AGENT_NOM") or os.getenv("COMPUTERNAME", "pc")
     reponse = httpx.post(
         f"{SERVEUR}/enrolement",
-        json={"jeton": jeton, "nom": nom},
-        verify=str(FICHIER_CA),
+        json={"jeton": jeton.strip(), "nom": nom},
+        verify=tls_verify(),
         timeout=10,
     )
     if reponse.status_code != 200:
@@ -60,6 +65,17 @@ def enroler(jeton):
     )
     restreindre_acces(FICHIER_SECRET)
     print("Enrôlement réussi, identifiant :", donnees["agent_id"])
+
+
+def enroler_depuis_fichier(chemin: Path | None = None):
+    cible = Path(chemin) if chemin else FICHIER_JETON_INSTALL
+    if not cible.exists():
+        sys.exit(f"Fichier de jeton introuvable : {cible}")
+    jeton = cible.read_text(encoding="utf-8").strip()
+    if not jeton:
+        sys.exit(f"Fichier de jeton vide : {cible}")
+    enroler(jeton)
+    cible.unlink(missing_ok=True)
 
 
 def charger_identite():
@@ -124,7 +140,7 @@ def requete_signee(identite, methode, chemin, corps: bytes = b""):
         f"{SERVEUR}{chemin}",
         content=corps if methode != "GET" else None,
         headers=entetes,
-        verify=str(FICHIER_CA),
+        verify=tls_verify(),
         timeout=10,
     )
     reponse.raise_for_status()
@@ -169,7 +185,7 @@ def vider_tampon(identite):
 
 
 def boucle():
-    verifier_ca()
+    tls_verify()
     identite = charger_identite()
     etat = lire_etat()
     protegees = adresses_locales_protegees(SERVEUR)
@@ -211,10 +227,19 @@ def boucle():
 
 if __name__ == "__main__":
     analyseur = argparse.ArgumentParser(description="Agent Orbit")
-    analyseur.add_argument("--enroler", metavar="JETON", help="enrôle cet agent avec un jeton à usage unique")
+    analyseur.add_argument("--enroler", metavar="JETON", help="enrôle cet agent avec un jeton")
+    analyseur.add_argument(
+        "--enroler-fichier",
+        nargs="?",
+        const=str(FICHIER_JETON_INSTALL),
+        metavar="CHEMIN",
+        help="enrôle cet agent depuis un fichier jeton_installation.txt puis le supprime",
+    )
     arguments = analyseur.parse_args()
     if arguments.enroler:
         enroler(arguments.enroler)
+    elif arguments.enroler_fichier:
+        enroler_depuis_fichier(Path(arguments.enroler_fichier))
     else:
         try:
             boucle()
