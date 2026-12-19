@@ -1,0 +1,16 @@
+# Remplacer orbit.votredomaine.cm par votre vrai nom de domaine (DNS A pointe vers le VPS).
+# Caddy obtient et renouvelle automatiquement le certificat HTTPS Let's Encrypt (0 FCFA).
+
+{$ORBIT_DOMAINE:orbit.votredomaine.cm} {
+    encode gzip zstd
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "no-referrer"
+        -Server
+    }
+
+    reverse_proxy 127.0.0.1:8000
+}

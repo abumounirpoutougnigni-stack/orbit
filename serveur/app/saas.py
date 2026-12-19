@@ -1,5 +1,6 @@
 import base64
 import io
+import json
 import os
 import re
 import secrets
@@ -12,7 +13,7 @@ import pyotp
 import qrcode
 import qrcode.image.svg
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -32,7 +33,7 @@ from .db import (
     Organisation,
     Utilisateur,
 )
-from .protocole import obtenir_session
+from .protocole import agent_authentifie, obtenir_session
 
 routeur = APIRouter()
 
@@ -220,3 +221,27 @@ def telecharger_installateur(
         media_type="application/zip",
         headers={"Content-Disposition": f'attachment; filename="{nom_fichier}"'},
     )
+
+
+@routeur.get("/api/agent/mise-a-jour")
+def verifier_mise_a_jour(agent=Depends(agent_authentifie)):
+    manifeste = RACINE / "dist" / "orbit-agent-maj.json"
+    archive = RACINE / "dist" / "orbit-agent-maj.zip"
+    if not (manifeste.exists() and archive.exists()):
+        return {"disponible": False}
+    donnees = json.loads(manifeste.read_text(encoding="utf-8"))
+    return {
+        "disponible": True,
+        "version": donnees["version"],
+        "sha256": donnees["sha256"],
+        "signature": donnees["signature"],
+        "url": "/api/agent/mise-a-jour/archive",
+    }
+
+
+@routeur.get("/api/agent/mise-a-jour/archive")
+def telecharger_archive_maj(agent=Depends(agent_authentifie)):
+    archive = RACINE / "dist" / "orbit-agent-maj.zip"
+    if not archive.exists():
+        raise HTTPException(status_code=404, detail="Aucune mise à jour disponible")
+    return FileResponse(archive, media_type="application/zip", filename="orbit-agent-maj.zip")

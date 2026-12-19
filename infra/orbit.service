@@ -1,0 +1,16 @@
+[Unit]
+Description=Orbit Serveur SaaS (FastAPI)
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+User=orbit
+Group=orbit
+WorkingDirectory=/opt/orbit
+EnvironmentFile=/opt/orbit/.env
+ExecStart=/opt/orbit/.venv/bin/uvicorn serveur.app.main:app --host 127.0.0.1 --port 8000 --workers 1
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
