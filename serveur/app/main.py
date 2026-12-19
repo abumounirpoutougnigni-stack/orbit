@@ -5,6 +5,7 @@ from datetime import datetime
 from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -13,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from .acces import dechiffrer_secret, exiger_role, utilisateur_connecte, verifier_csrf
 from .acces import routeur as routeur_acces
+from .admin_saas import routeur as routeur_admin_saas
 from .administration import routeur as routeur_admin
 from .audit import ajouter_audit
 from .catalogue import charger_messages, charger_regles, rendre
@@ -34,6 +36,7 @@ from .notification import gravite_maximale, notifier_organisation
 from .ordres import routeur as routeur_ordres
 from .ordres import terminer_expires
 from .protocole import agent_authentifie, purger_nonces
+from .saas import routeur as routeur_saas
 from .vague2 import routeur as routeur_vague2
 
 REGLES = charger_regles()
@@ -121,14 +124,16 @@ app.include_router(routeur_enrolement)
 app.include_router(routeur_ordres)
 app.include_router(routeur_admin)
 app.include_router(routeur_vague2)
+app.include_router(routeur_saas)
+app.include_router(routeur_admin_saas)
 
 
 @app.middleware("http")
 async def ajouter_entetes_securite(request: Request, call_next):
     reponse = await call_next(request)
     reponse.headers["Content-Security-Policy"] = (
-        "default-src 'self'; script-src 'self'; style-src 'self'; "
-        "object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
     )
     reponse.headers["X-Content-Type-Options"] = "nosniff"
     reponse.headers["X-Frame-Options"] = "DENY"
@@ -278,4 +283,10 @@ def sante():
     return {"etat": "ok"}
 
 
+@app.get("/site")
+def rediriger_site():
+    return RedirectResponse(url="/site/", status_code=307)
+
+
+app.mount("/site", StaticFiles(directory=str(RACINE / "site"), html=True), name="site")
 app.mount("/", StaticFiles(directory=str(RACINE / "dashboard"), html=True), name="dashboard")

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Orbit — Créer votre espace PME</title>
+  <link rel="stylesheet" href="/site/site.css">
+</head>
+<body>
+  <div class="container">
+    <header class="nav-bar">
+      <a href="/site/" class="brand"><span class="brand-dot"></span> Orbit</a>
+      <nav class="nav-actions">
+        <a href="/connexion.html" class="btn btn-secondary">Déjà inscrit ? Connexion</a>
+      </nav>
+    </header>
+
+    <div id="bloc-formulaire" class="form-box">
+      <h1 style="margin-top:0">Créer votre espace PME</h1>
+      <p style="color:var(--muted); margin-top:0">Essai gratuit 14 jours, sans carte bancaire.</p>
+
+      <div id="erreur" class="alert-err" hidden></div>
+
+      <form id="form-inscription">
+        <div class="field">
+          <label for="nom_entreprise">Nom de l’entreprise</label>
+          <input id="nom_entreprise" required minlength="2" maxlength="120" placeholder="Ex : Boulangerie du Centre SARL">
+        </div>
+        <div class="field">
+          <label for="identifiant">Identifiant gérant</label>
+          <input id="identifiant" required minlength="3" maxlength="64" placeholder="Ex : jean.kamga">
+        </div>
+        <div class="field">
+          <label for="mot_de_passe">Mot de passe (10 caractères min.)</label>
+          <input id="mot_de_passe" type="password" required minlength="10" maxlength="200">
+        </div>
+        <div class="field">
+          <label for="plan">Formule</label>
+          <select id="plan">
+            <option value="essentiel">Essentiel (jusqu’à 5 postes — 25 000 FCFA/mois)</option>
+            <option value="serenite">Sérénité (jusqu’à 20 postes — 65 000 FCFA/mois)</option>
+            <option value="sur_site">Sur-Site Souverain (jusqu’à 50 postes)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="telegram_chat_ids">Identifiant(s) Telegram (optionnel, séparés par des virgules)</label>
+          <input id="telegram_chat_ids" placeholder="Ex : 6062339199">
+        </div>
+        <button id="btn-valider" type="submit" class="btn btn-primary" style="width:100%">Créer mon espace et générer mon QR Code</button>
+      </form>
+    </div>
+
+    <div id="bloc-totp" class="form-box" hidden>
+      <h1 style="margin-top:0">Votre espace est prêt !</h1>
+      <p style="color:var(--muted)">
+        Scannez ce QR Code avec <strong>Google Authenticator</strong>, <strong>Microsoft Authenticator</strong> ou <strong>FreeOTP</strong>. Vous en aurez besoin pour vous connecter et valider les blocages.
+      </p>
+      <div style="text-align:center">
+        <div class="qr-wrap">
+          <img id="qr-image" alt="QR Code TOTP Orbit">
+        </div>
+        <p style="font-size:0.85rem; color:var(--muted)">Clé manuelle : <code id="totp-secret"></code></p>
+      </div>
+
+      <h3>Codes de secours (à conserver en lieu sûr)</h3>
+      <p style="font-size:0.85rem; color:var(--muted)">Chaque code ne fonctionne qu’une seule fois si vous perdez votre téléphone.</p>
+      <div id="codes-secours" class="codes-grid"></div>
+
+      <a href="/connexion.html" class="btn btn-primary" style="width:100%; text-align:center">Se connecter au tableau de bord</a>
+    </div>
+  </div>
+
+  <script src="/site/inscription.js"></script>
+</body>
+</html>

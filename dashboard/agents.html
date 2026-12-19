@@ -66,8 +66,16 @@
             <p id="etat" class="page-subtitle">Chargement des postes...</p>
           </div>
           <div class="header-actions">
+            <a id="btn-telecharger-zip" href="/api/agents/telecharger-installateur" class="button" hidden>Télécharger l’installateur (.zip)</a>
             <button id="btn-creer-jeton" type="button" hidden>Créer un jeton d’enrôlement</button>
           </div>
+        </div>
+
+        <div id="bloc-installateur" class="card detail-card" hidden>
+          <h2>Installer Orbit sur un PC Windows</h2>
+          <p class="meta">
+            1. Décompressez l’archive téléchargée · 2. Faites un clic droit sur <strong>installer.bat</strong> → <em>Exécuter en tant qu’administrateur</em> · 3. Si Windows SmartScreen s’affiche : cliquez sur <strong>Informations complémentaires</strong> → <strong>Exécuter quand même</strong>.
+          </p>
         </div>
 
         <div id="bloc-jeton" class="card detail-card" hidden>
@@ -92,6 +100,19 @@
             </thead>
             <tbody id="corps-agents"></tbody>
           </table>
+        </div>
+
+        <div id="bloc-notifications" class="card detail-card" hidden>
+          <h2>Notifications Telegram &amp; Agent</h2>
+          <p id="notif-info" class="meta">Chargement des paramètres...</p>
+          <form id="form-notifications" class="inline-form">
+            <input id="notif-chats" type="text" placeholder="Chat IDs Telegram (ex: 6062339199)">
+            <input id="notif-token" type="password" placeholder="Jeton Bot perso (laisser vide pour le bot Orbit)">
+            <input id="notif-intervalle" type="number" min="2" max="300" value="5" title="Intervalle agent (secondes)">
+            <input id="notif-totp" type="text" inputmode="numeric" maxlength="6" placeholder="Code TOTP" required>
+            <button type="submit">Enregistrer</button>
+          </form>
+          <p id="notif-retour" class="meta"></p>
         </div>
       </main>
     </div>

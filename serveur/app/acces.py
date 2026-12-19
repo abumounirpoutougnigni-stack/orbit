@@ -149,7 +149,7 @@ utilisateur_courant = utilisateur_connecte
 
 def exiger_role(*roles: str):
     def _dependance(utilisateur: Utilisateur = Depends(utilisateur_connecte)) -> Utilisateur:
-        if roles and utilisateur.role not in roles:
+        if roles and utilisateur.role != "superadmin" and utilisateur.role not in roles:
             raise HTTPException(status_code=403, detail="Accès refusé pour ce rôle")
         return utilisateur
 

@@ -19,7 +19,8 @@ form.addEventListener("submit", async (e) => {
       body: JSON.stringify({ nom, mot_de_passe, code_totp }),
     });
     if (res.ok) {
-      window.location.href = "/alertes.html";
+      const data = await res.json().catch(() => ({}));
+      window.location.href = data.role === "superadmin" ? "/admin.html" : "/alertes.html";
       return;
     }
     const data = await res.json().catch(() => ({}));

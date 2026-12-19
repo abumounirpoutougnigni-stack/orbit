@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Orbit — Administration SaaS</title>
+  <link rel="stylesheet" href="/style.css?v=3">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand-block">
+        <div class="brand"><span class="brand-dot"></span> Orbit</div>
+        <div class="brand-sub">Console Admin SaaS</div>
+      </div>
+
+      <nav class="nav">
+        <a href="/admin.html" class="active">Entreprises</a>
+        <a href="#activite-plateforme">Activité</a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div id="etat-serveur" class="live-pill">
+          <span class="live-dot"></span>
+          <span id="etat-serveur-texte">Connexion...</span>
+        </div>
+        <div class="user-pill">
+          <span id="utilisateur-badge">...</span>
+          <span id="role-badge" class="badge">...</span>
+        </div>
+        <button id="btn-deconnexion" type="button" class="secondary full-width">Déconnexion</button>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <main class="container">
+        <div class="page-header">
+          <div class="page-title-group">
+            <h1>Administration SaaS</h1>
+            <p id="etat" class="page-subtitle">Chargement de la plateforme...</p>
+          </div>
+          <div class="header-actions">
+            <button id="btn-rafraichir" type="button">Rafraîchir</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">Organisations</div>
+            <div id="kpi-orgs" class="kpi-value">-</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Agents actifs</div>
+            <div id="kpi-agents" class="kpi-value">-</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Alertes ouvertes</div>
+            <div id="kpi-alertes" class="kpi-value">-</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Événements</div>
+            <div id="kpi-evenements" class="kpi-value">-</div>
+          </div>
+        </div>
+
+        <div id="bloc-edition" class="card detail-card" hidden>
+          <h2 id="edit-titre">Modifier l’organisation</h2>
+          <form id="form-edition" class="inline-form">
+            <select id="edit-plan">
+              <option value="essentiel">Essentiel</option>
+              <option value="serenite">Sérénité</option>
+              <option value="sur_site">Sur-Site</option>
+            </select>
+            <input id="edit-quota" type="number" min="1" max="500" title="Quota postes">
+            <select id="edit-actif">
+              <option value="true">Active</option>
+              <option value="false">Suspendue</option>
+            </select>
+            <input id="edit-essai" type="number" min="1" max="365" placeholder="+ jours essai (opt.)">
+            <input id="edit-totp" type="text" inputmode="numeric" maxlength="6" placeholder="Code TOTP" required>
+            <button type="submit">Appliquer</button>
+            <button id="btn-annuler-edit" type="button" class="secondary">Annuler</button>
+          </form>
+          <p id="edit-retour" class="meta"></p>
+        </div>
+
+        <h2>PME inscrites</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Entreprise</th>
+                <th>Formule</th>
+                <th>Postes (actifs / quota)</th>
+                <th>Alertes ouvertes</th>
+                <th>Telegram</th>
+                <th>Fin d’essai</th>
+                <th>Statut</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="corps-orgs"></tbody>
+          </table>
+        </div>
+
+        <h2 id="activite-plateforme">Activité récente de la plateforme</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Organisation</th>
+                <th>Acteur</th>
+                <th>Action</th>
+                <th>Cible</th>
+              </tr>
+            </thead>
+            <tbody id="corps-activite"></tbody>
+          </table>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="/commun.js?v=3"></script>
+  <script src="/admin.js?v=1"></script>
+</body>
+</html>

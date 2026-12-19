@@ -1,11 +1,18 @@
 const corps = document.getElementById("corps-agents");
 const etatEl = document.getElementById("etat");
 const btnJeton = document.getElementById("btn-creer-jeton");
+const btnZip = document.getElementById("btn-telecharger-zip");
+const blocInstallateur = document.getElementById("bloc-installateur");
+const blocNotif = document.getElementById("bloc-notifications");
+const formNotif = document.getElementById("form-notifications");
+const notifInfo = document.getElementById("notif-info");
+const notifRetour = document.getElementById("notif-retour");
 const blocJeton = document.getElementById("bloc-jeton");
 const valeurJeton = document.getElementById("valeur-jeton");
 const btnCopier = document.getElementById("btn-copier-jeton");
 
 let estTechnicien = false;
+let peutGerer = false;
 
 async function creerJeton() {
   const res = await fetch("/api/jetons-enrolement", {
@@ -89,13 +96,55 @@ async function chargerAgents() {
   }
 }
 
+async function chargerNotifications() {
+  const res = await fetch("/api/parametres/notifications");
+  if (!res.ok) return;
+  const p = await res.json();
+  document.getElementById("notif-chats").value = p.telegram_chat_ids || "";
+  document.getElementById("notif-intervalle").value = p.intervalle_secondes || 5;
+  notifInfo.textContent = p.nom + " · Formule " + p.plan + " (quota " + p.quota_postes + " postes)" +
+    (p.a_bot_token_perso ? " · Bot Telegram perso configuré" : " · Bot Telegram Orbit");
+}
+
+formNotif.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  notifRetour.textContent = "";
+  const tokenVal = document.getElementById("notif-token").value.trim();
+  const payload = {
+    telegram_chat_ids: document.getElementById("notif-chats").value.trim(),
+    intervalle_secondes: Number(document.getElementById("notif-intervalle").value || 5),
+    code: document.getElementById("notif-totp").value.trim(),
+  };
+  if (tokenVal) payload.telegram_bot_token = tokenVal;
+
+  const res = await fetch("/api/parametres/notifications", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": CSRF_TOKEN },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    notifRetour.textContent = "Erreur : " + (data.detail || res.status);
+    return;
+  }
+  document.getElementById("notif-totp").value = "";
+  document.getElementById("notif-token").value = "";
+  notifRetour.textContent = "Paramètres enregistrés.";
+  chargerNotifications();
+});
+
 (async () => {
   const user = await verifierSession();
   if (!user) return;
-  estTechnicien = user.role === "technicien";
-  if (estTechnicien) {
+  estTechnicien = user.role === "technicien" || user.role === "superadmin";
+  peutGerer = estTechnicien || user.role === "gerant";
+  if (peutGerer) {
+    btnZip.hidden = false;
+    blocInstallateur.hidden = false;
     btnJeton.hidden = false;
     btnJeton.addEventListener("click", creerJeton);
+    blocNotif.hidden = false;
+    chargerNotifications();
   }
   chargerAgents();
   setInterval(chargerAgents, 5000);
