@@ -11,15 +11,26 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
-from .acces import exiger_role, utilisateur_connecte, verifier_csrf
+from .acces import dechiffrer_secret, exiger_role, utilisateur_connecte, verifier_csrf
 from .acces import routeur as routeur_acces
 from .administration import routeur as routeur_admin
 from .audit import ajouter_audit
 from .catalogue import charger_messages, charger_regles, rendre
-from .db import RACINE, Agent, Alerte, Base, Evenement, FabriqueSession, Utilisateur, moteur_sql
+from .db import (
+    RACINE,
+    Agent,
+    Alerte,
+    Evenement,
+    FabriqueSession,
+    Organisation,
+    Utilisateur,
+    activer_rls,
+    initialiser_schema,
+    moteur_sql,
+)
 from .enrolement import routeur as routeur_enrolement
 from .moteur import cycle
-from .notification import gravite_maximale, notifier
+from .notification import gravite_maximale, notifier_organisation
 from .ordres import routeur as routeur_ordres
 from .ordres import terminer_expires
 from .protocole import agent_authentifie, purger_nonces
@@ -58,10 +69,31 @@ def boucle_moteur():
                 purger_nonces(session)
                 terminer_expires(session)
                 nouvelles = cycle(session, REGLES)
-                if nouvelles and notifier(gravite_maximale(nouvelles)):
+                if nouvelles:
+                    par_org: dict[str, list[Alerte]] = {}
                     for alerte in nouvelles:
-                        alerte.notifiee = True
-                    session.commit()
+                        par_org.setdefault(alerte.organisation_id, []).append(alerte)
+                    modifie = False
+                    for org_id, liste in par_org.items():
+                        org = session.get(Organisation, org_id)
+                        jeton_perso = None
+                        if org and org.telegram_bot_token_chiffre:
+                            try:
+                                jeton_perso = dechiffrer_secret(org.telegram_bot_token_chiffre)
+                            except Exception:
+                                jeton_perso = None
+                        chats_perso = org.telegram_chat_ids if org else ""
+                        if notifier_organisation(
+                            org_id,
+                            gravite=gravite_maximale(liste),
+                            jeton_perso=jeton_perso,
+                            chat_ids_perso=chats_perso,
+                        ):
+                            for alerte in liste:
+                                alerte.notifiee = True
+                            modifie = True
+                    if modifie:
+                        session.commit()
         except Exception as erreur:
             print("Erreur du moteur :", type(erreur).__name__, erreur)
         time.sleep(5)
@@ -69,7 +101,8 @@ def boucle_moteur():
 
 @asynccontextmanager
 async def cycle_de_vie(application):
-    Base.metadata.create_all(moteur_sql)
+    initialiser_schema(moteur_sql)
+    activer_rls(moteur_sql)
     fil = threading.Thread(target=boucle_moteur, daemon=True)
     fil.start()
     yield
@@ -125,7 +158,7 @@ def recevoir(
 ):
     if any(e.agent_id != agent.agent_id for e in lot.evenements):
         raise HTTPException(status_code=403, detail="Identifiant d'agent incohérent")
-    lignes = [e.model_dump() for e in lot.evenements]
+    lignes = [{**e.model_dump(), "organisation_id": agent.organisation_id} for e in lot.evenements]
     nouveaux = 0
     if lignes:
         requete = (
@@ -147,7 +180,12 @@ def lister(
     session: Session = Depends(obtenir_session),
 ):
     limite = max(1, min(limite, 200))
-    requete = select(Evenement).order_by(Evenement.horodatage.desc()).limit(limite)
+    requete = (
+        select(Evenement)
+        .where(Evenement.organisation_id == _utilisateur.organisation_id)
+        .order_by(Evenement.horodatage.desc())
+        .limit(limite)
+    )
     lignes = session.execute(requete).scalars().all()
     return [
         {
@@ -170,7 +208,12 @@ def lister_alertes(
     session: Session = Depends(obtenir_session),
 ):
     limite = max(1, min(limite, 200))
-    requete = select(Alerte).order_by(Alerte.creee_le.desc()).limit(limite)
+    requete = (
+        select(Alerte)
+        .where(Alerte.organisation_id == _utilisateur.organisation_id)
+        .order_by(Alerte.creee_le.desc())
+        .limit(limite)
+    )
     return [presenter(a) for a in session.execute(requete).scalars().all()]
 
 
@@ -180,12 +223,23 @@ def detail_alerte(
     _utilisateur: Utilisateur = Depends(utilisateur_connecte),
     session: Session = Depends(obtenir_session),
 ):
-    alerte = session.get(Alerte, alerte_id)
+    alerte = session.execute(
+        select(Alerte).where(Alerte.id == alerte_id, Alerte.organisation_id == _utilisateur.organisation_id)
+    ).scalar_one_or_none()
     if alerte is None:
         raise HTTPException(status_code=404, detail="Alerte introuvable")
     resultat = presenter(alerte)
     ids = alerte.evenements_lies or []
-    lignes = session.execute(select(Evenement).where(Evenement.id_evenement.in_(ids))).scalars().all()
+    lignes = (
+        session.execute(
+            select(Evenement).where(
+                Evenement.organisation_id == _utilisateur.organisation_id,
+                Evenement.id_evenement.in_(ids),
+            )
+        )
+        .scalars()
+        .all()
+    )
     resultat["evenements"] = [
         {"id_evenement": e.id_evenement, "horodatage": e.horodatage.isoformat(), "champs": e.champs}
         for e in sorted(lignes, key=lambda e: e.horodatage)
@@ -201,11 +255,20 @@ def changer_statut_alerte(
     _csrf: None = Depends(verifier_csrf),
     session: Session = Depends(obtenir_session),
 ):
-    alerte = session.get(Alerte, alerte_id)
+    alerte = session.execute(
+        select(Alerte).where(Alerte.id == alerte_id, Alerte.organisation_id == utilisateur.organisation_id)
+    ).scalar_one_or_none()
     if alerte is None:
         raise HTTPException(status_code=404, detail="Alerte introuvable")
     alerte.statut = donnees.statut
-    ajouter_audit(session, utilisateur.nom, "alerte_statut", f"alerte:{alerte_id}", {"statut": donnees.statut})
+    ajouter_audit(
+        session,
+        utilisateur.nom,
+        "alerte_statut",
+        f"alerte:{alerte_id}",
+        {"statut": donnees.statut},
+        organisation_id=utilisateur.organisation_id,
+    )
     session.commit()
     return {"id": alerte.id, "statut": alerte.statut}
 

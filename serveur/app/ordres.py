@@ -53,7 +53,14 @@ def presenter_ordre(o):
 
 
 def refuser(session, utilisateur, cible, raison, statut=403, message="Demande refusée"):
-    ajouter_audit(session, utilisateur.nom, "ordre_refuse", cible, {"raison": raison})
+    ajouter_audit(
+        session,
+        utilisateur.nom,
+        "ordre_refuse",
+        cible,
+        {"raison": raison},
+        organisation_id=utilisateur.organisation_id,
+    )
     session.commit()
     raise HTTPException(status_code=statut, detail=message)
 
@@ -69,14 +76,21 @@ def demander_blocage(
     cible = f"alerte:{demande.alerte_id}"
     if not verifier_action_sensible(session, utilisateur, demande.code):
         refuser(session, utilisateur, cible, "code incorrect", 403, "Code incorrect")
-    alerte = session.get(Alerte, demande.alerte_id)
+    alerte = session.execute(
+        select(Alerte).where(Alerte.id == demande.alerte_id, Alerte.organisation_id == utilisateur.organisation_id)
+    ).scalar_one_or_none()
     if alerte is None:
         raise HTTPException(status_code=404, detail="Alerte introuvable")
     ip_alerte, _ = valider_adresse(alerte.parametres.get("ip_source", ""), [])
     ip, raison = valider_adresse(demande.ip, [])
     if ip_alerte is None or ip is None or str(ip) != str(ip_alerte):
         refuser(session, utilisateur, cible, "adresse différente de celle de l'alerte", 422, "Adresse non bloquable")
-    protegees = [p.reseau for p in session.execute(select(AdresseProtegee)).scalars()]
+    protegees = [
+        p.reseau
+        for p in session.execute(
+            select(AdresseProtegee).where(AdresseProtegee.organisation_id == utilisateur.organisation_id)
+        ).scalars()
+    ]
     ip, raison = valider_adresse(demande.ip, protegees)
     if ip is None:
         refuser(session, utilisateur, cible, raison, 422, "Adresse non bloquable")
@@ -101,6 +115,7 @@ def demander_blocage(
         refuser(session, utilisateur, cible, "adresse déjà bloquée", 409, "Adresse déjà bloquée")
     ordre = Ordre(
         id=str(uuid.uuid4()),
+        organisation_id=utilisateur.organisation_id,
         agent_id=alerte.agent_id,
         alerte_id=alerte.id,
         action="bloquer_ip",
@@ -117,6 +132,7 @@ def demander_blocage(
         "ordre_cree",
         ordre.id,
         {"ip": str(ip), "duree_minutes": demande.duree_minutes, "agent": alerte.agent_id},
+        organisation_id=utilisateur.organisation_id,
     )
     session.commit()
     return {"ordre_id": ordre.id, "statut": "en_attente"}
@@ -133,11 +149,14 @@ def lever_blocage(
     limiter(f"ordre:{utilisateur.nom}", 10, 600)
     if not verifier_action_sensible(session, utilisateur, demande.code):
         refuser(session, utilisateur, f"ordre:{ordre_id}", "code incorrect", 403, "Code incorrect")
-    cible = session.get(Ordre, ordre_id)
+    cible = session.execute(
+        select(Ordre).where(Ordre.id == ordre_id, Ordre.organisation_id == utilisateur.organisation_id)
+    ).scalar_one_or_none()
     if cible is None or cible.action != "bloquer_ip" or cible.statut != "execute":
         raise HTTPException(status_code=409, detail="Ce blocage n'est pas actif")
     ordre = Ordre(
         id=str(uuid.uuid4()),
+        organisation_id=utilisateur.organisation_id,
         agent_id=cible.agent_id,
         alerte_id=cible.alerte_id,
         action="lever_blocage",
@@ -148,7 +167,14 @@ def lever_blocage(
         remis_avant=datetime.now(timezone.utc) + timedelta(minutes=10),
     )
     session.add(ordre)
-    ajouter_audit(session, utilisateur.nom, "blocage_leve", cible.id, {"ip": cible.ip})
+    ajouter_audit(
+        session,
+        utilisateur.nom,
+        "blocage_leve",
+        cible.id,
+        {"ip": cible.ip},
+        organisation_id=utilisateur.organisation_id,
+    )
     session.commit()
     return {"ordre_id": ordre.id, "statut": "en_attente"}
 
@@ -161,7 +187,12 @@ def lister_ordres(
     session: Session = Depends(obtenir_session),
 ):
     limite = max(1, min(limite, 200))
-    requete = select(Ordre).order_by(Ordre.cree_le.desc()).limit(limite)
+    requete = (
+        select(Ordre)
+        .where(Ordre.organisation_id == utilisateur.organisation_id)
+        .order_by(Ordre.cree_le.desc())
+        .limit(limite)
+    )
     if alerte_id is not None:
         requete = requete.where(Ordre.alerte_id == alerte_id)
     return [presenter_ordre(o) for o in session.execute(requete).scalars().all()]
@@ -173,7 +204,9 @@ def lire_ordre(
     utilisateur=Depends(utilisateur_courant),
     session: Session = Depends(obtenir_session),
 ):
-    ordre = session.get(Ordre, ordre_id)
+    ordre = session.execute(
+        select(Ordre).where(Ordre.id == ordre_id, Ordre.organisation_id == utilisateur.organisation_id)
+    ).scalar_one_or_none()
     if ordre is None:
         raise HTTPException(status_code=404, detail="Ordre introuvable")
     return presenter_ordre(ordre)
@@ -204,7 +237,7 @@ async def ordres_de_l_agent(agent=Depends(agent_authentifie), session: Session =
         }
         ordre["signature"] = signer_ordre(secret, ordre)
         resultat.append(ordre)
-        ajouter_audit(session, agent.agent_id, "ordre_remis", o.id, {})
+        ajouter_audit(session, agent.agent_id, "ordre_remis", o.id, {}, organisation_id=agent.organisation_id)
     session.commit()
     return resultat
 
@@ -239,7 +272,14 @@ async def resultat_de_l_agent(
         "refuse": "ordre_refuse_agent",
         "termine": "ordre_termine",
     }
-    ajouter_audit(session, agent.agent_id, nom[corps.statut], ordre.id, {"detail": corps.detail})
+    ajouter_audit(
+        session,
+        agent.agent_id,
+        nom[corps.statut],
+        ordre.id,
+        {"detail": corps.detail},
+        organisation_id=agent.organisation_id,
+    )
     session.commit()
     return {"statut": ordre.statut}
 

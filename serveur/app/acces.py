@@ -16,7 +16,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from .audit import ajouter_audit
-from .db import CodeSecours, FabriqueSession, SessionWeb, Utilisateur
+from .db import CodeSecours, FabriqueSession, SessionWeb, Utilisateur, definir_contexte_organisation
 
 NOM_COOKIE = "orbit_session"
 DUREE_SESSION_SECONDES = 3600
@@ -44,12 +44,20 @@ def hacher_mot_de_passe(mot_de_passe: str) -> str:
     return _HASHER.hash(mot_de_passe)
 
 
+def chiffrer_secret(valeur: str) -> str:
+    return _FERNET.encrypt(valeur.encode("utf-8")).decode("utf-8")
+
+
+def dechiffrer_secret(valeur_chiffree: str) -> str:
+    return _FERNET.decrypt(valeur_chiffree.encode("utf-8")).decode("utf-8")
+
+
 def chiffrer_totp(secret_base32: str) -> str:
-    return _FERNET.encrypt(secret_base32.encode("utf-8")).decode("utf-8")
+    return chiffrer_secret(secret_base32)
 
 
 def dechiffrer_totp(secret_chiffre: str) -> str:
-    return _FERNET.decrypt(secret_chiffre.encode("utf-8")).decode("utf-8")
+    return dechiffrer_secret(secret_chiffre)
 
 
 def limiter(cle: str, maximum: int, fenetre_secondes: int) -> None:
@@ -128,6 +136,7 @@ def _session_courante(
     utilisateur = session.get(Utilisateur, sess.utilisateur_id)
     if utilisateur is None or not utilisateur.actif:
         raise HTTPException(status_code=401, detail="Compte inactif")
+    definir_contexte_organisation(session, utilisateur.organisation_id)
     return sess, utilisateur
 
 
@@ -177,7 +186,10 @@ def connexion(
         raise HTTPException(status_code=401, detail="Identifiants invalides")
 
     if utilisateur.verrouille_jusquau and utilisateur.verrouille_jusquau > maintenant:
-        ajouter_audit(session, utilisateur.nom, "connexion_echec", hote, {"raison": "verrouille"})
+        ajouter_audit(
+            session, utilisateur.nom, "connexion_echec", hote, {"raison": "verrouille"},
+            organisation_id=utilisateur.organisation_id,
+        )
         session.commit()
         raise HTTPException(status_code=429, detail="Compte temporairement verrouillé (15 minutes)")
 
@@ -194,7 +206,7 @@ def connexion(
         if utilisateur.echecs_consecutifs >= MAX_ECHECS:
             utilisateur.verrouille_jusquau = maintenant + timedelta(minutes=DUREE_VERROUILLAGE_MINUTES)
             utilisateur.echecs_consecutifs = 0
-        ajouter_audit(session, utilisateur.nom, "connexion_echec", hote, {})
+        ajouter_audit(session, utilisateur.nom, "connexion_echec", hote, {}, organisation_id=utilisateur.organisation_id)
         session.commit()
         raise HTTPException(status_code=401, detail="Identifiants invalides")
 
@@ -211,7 +223,7 @@ def connexion(
             expire_le=maintenant + timedelta(seconds=DUREE_SESSION_SECONDES),
         )
     )
-    ajouter_audit(session, utilisateur.nom, "connexion", hote, {})
+    ajouter_audit(session, utilisateur.nom, "connexion", hote, {}, organisation_id=utilisateur.organisation_id)
     session.commit()
 
     response.set_cookie(
@@ -222,7 +234,12 @@ def connexion(
         secure=True,
         samesite="lax",
     )
-    return {"nom": utilisateur.nom, "role": utilisateur.role, "csrf_token": csrf_token}
+    return {
+        "nom": utilisateur.nom,
+        "role": utilisateur.role,
+        "organisation_id": utilisateur.organisation_id,
+        "csrf_token": csrf_token,
+    }
 
 
 @routeur.post("/api/deconnexion")
@@ -236,7 +253,7 @@ def deconnexion(
     sess, utilisateur = courant
     hote = request.client.host if request.client else "inconnu"
     session.execute(delete(SessionWeb).where(SessionWeb.empreinte == sess.empreinte))
-    ajouter_audit(session, utilisateur.nom, "deconnexion", hote, {})
+    ajouter_audit(session, utilisateur.nom, "deconnexion", hote, {}, organisation_id=utilisateur.organisation_id)
     session.commit()
     response.delete_cookie(key=NOM_COOKIE)
     return {"etat": "deconnecte"}
@@ -245,4 +262,9 @@ def deconnexion(
 @routeur.get("/api/moi")
 def moi(courant: tuple[SessionWeb, Utilisateur] = Depends(_session_courante)):
     sess, utilisateur = courant
-    return {"nom": utilisateur.nom, "role": utilisateur.role, "csrf_token": sess.csrf_token}
+    return {
+        "nom": utilisateur.nom,
+        "role": utilisateur.role,
+        "organisation_id": utilisateur.organisation_id,
+        "csrf_token": sess.csrf_token,
+    }

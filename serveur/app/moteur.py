@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 
-from .db import Agent, Alerte, Evenement, ParametreRegle
+from .db import ORGANISATION_DEFAUT, Agent, Alerte, Evenement, Organisation, ParametreRegle
 from .detection import (
     detecter_agents_silencieux,
     detecter_chiffrement_fichiers,
@@ -12,31 +12,47 @@ from .detection import (
 )
 
 
-def _detections_regle(session, regle, maintenant):
+def _utc(dt):
+    if dt is not None and dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt
+
+
+def _detections_regle(session, regle, maintenant, organisation_id=ORGANISATION_DEFAUT):
     type_regle = regle.get("type", "rafale")
     if type_regle == "silence":
-        agents_sql = session.execute(select(Agent).where(Agent.actif.is_(True))).scalars().all()
+        agents_sql = (
+            session.execute(
+                select(Agent).where(Agent.organisation_id == organisation_id, Agent.actif.is_(True))
+            )
+            .scalars()
+            .all()
+        )
         agents = [
-            {"agent_id": a.agent_id, "nom": a.nom, "actif": a.actif, "derniere_activite": a.derniere_activite}
+            {
+                "agent_id": a.agent_id,
+                "nom": a.nom,
+                "actif": a.actif,
+                "derniere_activite": _utc(a.derniere_activite),
+            }
             for a in agents_sql
         ]
         return detecter_agents_silencieux(agents, regle, maintenant)
 
     depuis = maintenant - timedelta(seconds=max(2 * regle["fenetre_secondes"], 120))
+    filtres = [Evenement.organisation_id == organisation_id, Evenement.recu_le >= depuis]
     if type_regle == "fichiers":
-        requete = select(Evenement).where(Evenement.source == "fichiers", Evenement.recu_le >= depuis)
+        requete = select(Evenement).where(*filtres, Evenement.source == "fichiers")
     elif type_regle == "succes_apres_echecs":
-        requete = select(Evenement).where(Evenement.code.in_(["4624", "4625"]), Evenement.recu_le >= depuis)
+        requete = select(Evenement).where(*filtres, Evenement.code.in_(["4624", "4625"]))
     else:
-        requete = select(Evenement).where(
-            Evenement.code == str(regle["code"]), Evenement.recu_le >= depuis
-        )
+        requete = select(Evenement).where(*filtres, Evenement.code == str(regle["code"]))
     lignes = session.execute(requete).scalars().all()
     evenements = [
         {
             "id_evenement": e.id_evenement,
             "agent_id": e.agent_id,
-            "horodatage": e.horodatage,
+            "horodatage": _utc(e.horodatage),
             "code": e.code,
             "champs": e.champs,
         }
@@ -51,8 +67,15 @@ def _detections_regle(session, regle, maintenant):
     return detecter_force_brute(evenements, regle)
 
 
-def _regles_effectives(session, regles):
-    overrides = {p.regle_id: p for p in session.execute(select(ParametreRegle)).scalars().all()}
+def _regles_effectives(session, regles, organisation_id=ORGANISATION_DEFAUT):
+    overrides = {
+        p.regle_id: p
+        for p in session.execute(
+            select(ParametreRegle).where(ParametreRegle.organisation_id == organisation_id)
+        )
+        .scalars()
+        .all()
+    }
     effectives = []
     for regle in regles.values():
         ov = overrides.get(regle["id"])
@@ -69,14 +92,14 @@ def _regles_effectives(session, regles):
     return effectives
 
 
-def cycle(session, regles, maintenant=None):
-    maintenant = maintenant or datetime.now(timezone.utc)
+def _cycle_organisation(session, regles, organisation_id, maintenant):
     nouvelles = []
-    for regle in _regles_effectives(session, regles):
-        for detection in _detections_regle(session, regle, maintenant):
+    for regle in _regles_effectives(session, regles, organisation_id):
+        for detection in _detections_regle(session, regle, maintenant, organisation_id):
             limite = maintenant - timedelta(seconds=regle["anti_repetition_secondes"])
             deja = session.execute(
                 select(Alerte.id).where(
+                    Alerte.organisation_id == organisation_id,
                     Alerte.regle_id == detection["regle_id"],
                     Alerte.agent_id == detection["agent_id"],
                     Alerte.cle == detection["cle"],
@@ -87,9 +110,25 @@ def cycle(session, regles, maintenant=None):
                 continue
             if regle.get("_observation"):
                 detection["statut"] = "observation"
-            alerte = Alerte(**detection)
+            alerte = Alerte(organisation_id=organisation_id, **detection)
             session.add(alerte)
             if not regle.get("_observation"):
                 nouvelles.append(alerte)
+    return nouvelles
+
+
+def cycle(session, regles, maintenant=None, organisation_id=None):
+    maintenant = maintenant or datetime.now(timezone.utc)
+    if organisation_id is not None:
+        nouvelles = _cycle_organisation(session, regles, organisation_id, maintenant)
+        session.commit()
+        return nouvelles
+
+    org_ids = session.execute(select(Organisation.id).where(Organisation.actif.is_(True))).scalars().all()
+    if not org_ids:
+        org_ids = [ORGANISATION_DEFAUT]
+    nouvelles = []
+    for oid in org_ids:
+        nouvelles.extend(_cycle_organisation(session, regles, oid, maintenant))
     session.commit()
     return nouvelles

@@ -46,11 +46,18 @@ def lister_commentaires(
     utilisateur=Depends(utilisateur_courant),
     session: Session = Depends(obtenir_session),
 ):
-    lignes = session.execute(
-        select(CommentaireAlerte)
-        .where(CommentaireAlerte.alerte_id == alerte_id)
-        .order_by(CommentaireAlerte.cree_le.asc())
-    ).scalars().all()
+    lignes = (
+        session.execute(
+            select(CommentaireAlerte)
+            .where(
+                CommentaireAlerte.alerte_id == alerte_id,
+                CommentaireAlerte.organisation_id == utilisateur.organisation_id,
+            )
+            .order_by(CommentaireAlerte.cree_le.asc())
+        )
+        .scalars()
+        .all()
+    )
     return [
         {"id": c.id, "auteur": c.auteur, "texte": c.texte, "cree_le": c.cree_le.isoformat()}
         for c in lignes
@@ -65,11 +72,26 @@ def ajouter_commentaire(
     _csrf=Depends(verifier_csrf),
     session: Session = Depends(obtenir_session),
 ):
-    if session.get(Alerte, alerte_id) is None:
+    alerte = session.execute(
+        select(Alerte).where(Alerte.id == alerte_id, Alerte.organisation_id == utilisateur.organisation_id)
+    ).scalar_one_or_none()
+    if alerte is None:
         raise HTTPException(status_code=404, detail="Alerte introuvable")
-    c = CommentaireAlerte(alerte_id=alerte_id, auteur=utilisateur.nom, texte=donnees.texte.strip())
+    c = CommentaireAlerte(
+        organisation_id=utilisateur.organisation_id,
+        alerte_id=alerte_id,
+        auteur=utilisateur.nom,
+        texte=donnees.texte.strip(),
+    )
     session.add(c)
-    ajouter_audit(session, utilisateur.nom, "alerte_commentee", f"alerte:{alerte_id}", {})
+    ajouter_audit(
+        session,
+        utilisateur.nom,
+        "alerte_commentee",
+        f"alerte:{alerte_id}",
+        {},
+        organisation_id=utilisateur.organisation_id,
+    )
     session.commit()
     return {"id": c.id, "auteur": c.auteur, "texte": c.texte, "cree_le": c.cree_le.isoformat()}
 
@@ -81,7 +103,12 @@ def lister_regles(
 ):
     base = charger_regles()
     overrides = {
-        p.regle_id: p for p in session.execute(select(ParametreRegle)).scalars().all()
+        p.regle_id: p
+        for p in session.execute(
+            select(ParametreRegle).where(ParametreRegle.organisation_id == utilisateur.organisation_id)
+        )
+        .scalars()
+        .all()
     }
     resultat = []
     for rid, r in base.items():
@@ -117,9 +144,15 @@ def modifier_regle(
         raise HTTPException(status_code=403, detail="Code incorrect")
 
     maintenant = datetime.now(timezone.utc)
-    ov = session.get(ParametreRegle, regle_id)
+    ov = session.execute(
+        select(ParametreRegle).where(
+            ParametreRegle.organisation_id == utilisateur.organisation_id,
+            ParametreRegle.regle_id == regle_id,
+        )
+    ).scalar_one_or_none()
     if ov is None:
         ov = ParametreRegle(
+            organisation_id=utilisateur.organisation_id,
             regle_id=regle_id,
             active=donnees.active,
             seuil=donnees.seuil,
@@ -148,6 +181,7 @@ def modifier_regle(
             "fenetre_secondes": donnees.fenetre_secondes,
             "mode_observation": donnees.mode_observation,
         },
+        organisation_id=utilisateur.organisation_id,
     )
     session.commit()
     return {"id": regle_id, "active": ov.active, "seuil": ov.seuil, "fenetre_secondes": ov.fenetre_secondes}
@@ -159,11 +193,36 @@ def bilan_hebdomadaire(
     session: Session = Depends(obtenir_session),
 ):
     depuis = datetime.now(timezone.utc) - timedelta(days=7)
-    alertes_sql = session.execute(select(Alerte).where(Alerte.creee_le >= depuis)).scalars().all()
-    toutes_ouvertes = session.execute(
-        select(Alerte).where(Alerte.statut.in_(("nouvelle", "en_cours", "vue")))
-    ).scalars().all()
-    ordres_7j = session.execute(select(Ordre).where(Ordre.cree_le >= depuis)).scalars().all()
+    alertes_sql = (
+        session.execute(
+            select(Alerte).where(
+                Alerte.organisation_id == utilisateur.organisation_id,
+                Alerte.creee_le >= depuis,
+            )
+        )
+        .scalars()
+        .all()
+    )
+    toutes_ouvertes = (
+        session.execute(
+            select(Alerte).where(
+                Alerte.organisation_id == utilisateur.organisation_id,
+                Alerte.statut.in_(("nouvelle", "en_cours", "vue")),
+            )
+        )
+        .scalars()
+        .all()
+    )
+    ordres_7j = (
+        session.execute(
+            select(Ordre).where(
+                Ordre.organisation_id == utilisateur.organisation_id,
+                Ordre.cree_le >= depuis,
+            )
+        )
+        .scalars()
+        .all()
+    )
 
     cyber = calculer_cyber_score(
         [{"id": a.id, "regle_id": a.regle_id, "gravite": a.gravite, "statut": a.statut} for a in toutes_ouvertes]
