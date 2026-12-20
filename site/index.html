@@ -9,63 +9,134 @@
 <body>
   <div class="container">
     <header class="nav-bar">
-      <div class="brand"><span class="brand-dot"></span> Orbit</div>
-      <nav class="nav-actions">
-        <a href="/connexion.html" class="btn btn-secondary">Connexion</a>
-        <a href="/site/inscription.html" class="btn btn-primary">Essai gratuit 14 jours</a>
+      <a href="/site/" class="brand"><span class="brand-dot"></span> Orbit</a>
+      <nav class="nav-links">
+        <a href="#detections">Détections</a>
+        <a href="#installation">Installation</a>
+        <a href="#telegram">Telegram ID</a>
+        <a href="#tarifs">Tarifs</a>
+        <a href="#faq">FAQ</a>
+        <a href="/site/docs.html">Documentation</a>
       </nav>
+      <div class="nav-actions">
+        <a href="/connexion.html" class="btn btn-secondary">Connexion</a>
+        <a href="/site/inscription.html" class="btn btn-primary">Essai 14 jours</a>
+      </div>
     </header>
 
     <section class="hero">
       <span class="pill">Spécial PME · Sans informaticien · Zéro port entrant</span>
       <h1>Protégez les PC Windows de votre PME contre les rançongiciels et intrusions</h1>
       <p>
-        Orbit surveille vos postes en continu, vous alerte en français clair sur Telegram et vous permet de bloquer une adresse malveillante en un clic.
+        Orbit surveille vos postes de caisse, comptabilité et direction en continu, vous alerte en français clair sur Telegram et vous permet de bloquer une adresse malveillante en un clic.
       </p>
       <div class="hero-cta">
         <a href="/site/inscription.html" class="btn btn-primary">Démarrer l’essai gratuit 14 jours</a>
-        <a href="#tarifs" class="btn btn-secondary">Voir les tarifs FCFA</a>
+        <a href="/site/docs.html" class="btn btn-secondary">Lire la documentation complète</a>
+      </div>
+
+      <div class="stats-bar">
+        <div class="stat-item">
+          <div class="stat-value">20 sec</div>
+          <div class="stat-label">Installation par PC via <code>installer.bat</code></div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-value">7 règles</div>
+          <div class="stat-label">Intrusion, rançongiciel, comptes &amp; silence</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-value">0 port</div>
+          <div class="stat-label">Aucun port entrant à ouvrir sur votre box</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-value">100 % privé</div>
+          <div class="stat-label">Aucune IA externe, audit chaîné SHA-256</div>
+        </div>
       </div>
     </section>
 
-    <section>
-      <h2>Ce qu’Orbit détecte et bloque pour vous</h2>
+    <section id="detections">
+      <h2>Ce qu’Orbit détecte et bloque pour votre entreprise</h2>
+      <p class="section-sub">Des règles éprouvées, traduites en messages clairs pour un dirigeant, sans jargon technique.</p>
       <div class="grid-3">
         <div class="card">
-          <h3>Tentatives d’intrusion</h3>
-          <p>Détection des attaques par force brute (connexions Windows 4625) et blocage temporaire ciblé via le pare-feu Windows, validé par code TOTP.</p>
+          <h3>Tentatives d’intrusion (Force brute)</h3>
+          <p>Repère les rafales d’échecs de connexion Windows (<code>4625</code>) ainsi que les connexions réussies suspectes juste après plusieurs échecs.</p>
         </div>
         <div class="card">
-          <h3>Rançongiciels</h3>
-          <p>Repérage en temps réel des modifications et chiffrements massifs de fichiers sensibles (comptabilité, factures, dossiers partagés).</p>
+          <h3>Rançongiciels &amp; chiffrement</h3>
+          <p>Surveille les dossiers sensibles (comptabilité, factures) et alerte immédiatement en cas de modifications massives ou de fichiers à forte entropie.</p>
         </div>
         <div class="card">
-          <h3>Coupures &amp; audit infalsifiable</h3>
-          <p>Alerte si un poste devient silencieux, tampon local SQLite en cas de coupure Internet et journal d’audit chaîné en SHA-256.</p>
+          <h3>Comptes cachés &amp; traces effacées</h3>
+          <p>Détecte la création d’un nouvel utilisateur (<code>4720</code>), l’ajout au groupe Administrateurs (<code>4732</code>) ou l’effacement du journal Windows (<code>1102</code>).</p>
+        </div>
+        <div class="card">
+          <h3>Machine silencieuse &amp; coupures</h3>
+          <p>Vous prévient si un poste cesse de répondre, tout en conservant les événements dans un tampon SQLite local en cas de coupure Internet.</p>
+        </div>
+        <div class="card">
+          <h3>Blocage pare-feu 1-clic (TOTP)</h3>
+          <p>Bloquez une IP attaquante pour 15 min à 24 h directement sur le pare-feu Windows, protégé par votre code TOTP et une liste d’adresses protégées.</p>
+        </div>
+        <div class="card">
+          <h3>Cyber-Score &amp; Audit SHA-256</h3>
+          <p>Suivez votre score de sécurité sur 100 et vérifiez à tout moment l’intégrité cryptographique du journal d’actions.</p>
         </div>
       </div>
     </section>
 
-    <section>
-      <h2>Installation en 3 étapes</h2>
+    <section id="installation">
+      <h2>Mise en place en 3 étapes (sans Python à installer)</h2>
+      <p class="section-sub">Le package téléchargé embarque Python Embeddable officiel signé : rien à installer au préalable sur les PC employés.</p>
       <div class="grid-3">
         <div class="card">
-          <h3>1. Créez votre espace</h3>
-          <p>Inscrivez votre entreprise en 1 minute et scannez le QR code dans Google Authenticator ou FreeOTP.</p>
+          <span class="step-badge">Étape 1</span>
+          <h3>Créez votre espace PME</h3>
+          <p>Inscrivez votre entreprise en 1 minute, scannez le QR Code dans Google Authenticator / FreeOTP et sauvegardez vos 6 codes de secours.</p>
         </div>
         <div class="card">
-          <h3>2. Lancez installer.bat</h3>
-          <p>Téléchargez votre archive pré-configurée depuis le tableau de bord et faites un clic droit → <em>Exécuter en tant qu’administrateur</em>.</p>
+          <span class="step-badge">Étape 2</span>
+          <h3>Téléchargez votre .zip unique</h3>
+          <p>Dans <strong>Agents</strong>, cliquez sur <em>Télécharger l’installateur (.zip)</em>. Cette même archive est prête pour tous les PC de votre entreprise (valable 24 h).</p>
         </div>
         <div class="card">
-          <h3>3. Pilotez en 1 clic</h3>
-          <p>Recevez vos alertes neutres sur Telegram et consultez votre Cyber-Score en temps réel.</p>
+          <span class="step-badge">Étape 3</span>
+          <h3>Lancez installer.bat</h3>
+          <p>Décompressez sur chaque PC Windows, clic droit sur <code>installer.bat</code> → <em>Exécuter en tant qu’administrateur</em>. Le PC apparaît Actif en 20 secondes.</p>
+        </div>
+      </div>
+
+      <div class="callout warn">
+        <strong>Astuce Windows SmartScreen :</strong> si Windows affiche l’écran bleu <em>« Windows a protégé votre ordinateur »</em> au premier lancement de <code>installer.bat</code>, cliquez sur <strong>Informations complémentaires</strong> puis sur <strong>Exécuter quand même</strong>.
+      </div>
+    </section>
+
+    <section id="telegram">
+      <h2>Comment obtenir votre ID Telegram en 30 secondes</h2>
+      <p class="section-sub">Recevez une alerte neutre avec gravité (<code>[CRITIQUE]</code>, <code>[HAUTE]</code>…) sur votre téléphone dès qu’un incident est détecté.</p>
+      <div class="grid-3">
+        <div class="card">
+          <span class="step-badge">1. Trouver votre numéro</span>
+          <h3>Écrivez à @userinfobot</h3>
+          <p>Ouvrez Telegram, cherchez <strong><code>@userinfobot</code></strong> (ou <code>@getidsbot</code>) et appuyez sur <strong>Démarrer (Start)</strong>. Le bot vous répond immédiatement avec votre <code>Id</code> numérique (ex. <code>6062339199</code>).</p>
+        </div>
+        <div class="card">
+          <span class="step-badge">2. Autoriser le bot Orbit</span>
+          <h3>Envoyez /start au bot Orbit</h3>
+          <p>Cherchez le bot Telegram Orbit dans Telegram et cliquez sur <strong>Démarrer</strong> (<code>/start</code>). Sans cette étape, Telegram bloque les messages envoyés par un bot.</p>
+        </div>
+        <div class="card">
+          <span class="step-badge">3. Enregistrer dans Orbit</span>
+          <h3>Collez votre Chat ID</h3>
+          <p>Collez votre numéro lors de l’inscription (ou plus tard dans <strong>Agents → Notifications Telegram</strong>). Vous pouvez mettre plusieurs IDs séparés par des virgules (ex. gérant + technicien).</p>
         </div>
       </div>
     </section>
 
     <section id="tarifs">
       <h2>Tarifs transparents en FCFA</h2>
+      <p class="section-sub">Essai gratuit 14 jours sans carte bancaire. Paiement local : Orange Money, MTN MoMo ou virement.</p>
       <div class="grid-3">
         <div class="card">
           <h3>Essentiel</h3>
@@ -105,8 +176,34 @@
       </div>
     </section>
 
+    <section id="faq">
+      <h2>Questions fréquentes (FAQ)</h2>
+      <div class="faq-list">
+        <details class="faq-item">
+          <summary>Faut-il installer Python ou un autre logiciel sur les PC des employés ?</summary>
+          <p>Non. L’archive téléchargée contient déjà Python Embeddable officiel et toutes les dépendances nécessaires. Il suffit de lancer <code>installer.bat</code> en administrateur.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Peut-on utiliser le même fichier .zip sur tous les PC de l’entreprise ?</summary>
+          <p>Oui. Un seul téléchargement permet d’installer tous les PC de votre entreprise pendant 24 heures (dans la limite du quota de votre formule). Chaque PC reçoit ensuite son propre identifiant et secret permanent.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Que se passe-t-il si Internet coupe ou si un PC est éteint ?</summary>
+          <p>Si Internet coupe, l’agent stocke les événements dans son tampon SQLite local et les renvoie automatiquement au retour de la connexion. Si un PC est éteint, la tâche planifiée <code>Orbit-Agent</code> redémarre toute seule à l’allumage suivant.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Pourquoi les messages Telegram ne contiennent-ils pas de détails techniques ?</summary>
+          <p>Pour votre confidentialité : Telegram sert uniquement de signal d’alerte neutre (avec le niveau de gravité). Les adresses IP, comptes et actions détaillées restent protégés dans votre tableau de bord chiffré en HTTPS + TOTP.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Mes données sont-elles envoyées à une IA externe ?</summary>
+          <p>Jamais. Orbit n’utilise aucune IA externe ni aucun service tiers : toute l’analyse s’exécute de manière déterministe sur le serveur Orbit, avec cloisonnement strict par entreprise.</p>
+        </details>
+      </div>
+    </section>
+
     <footer>
-      Orbit · Supervision cybersécurité PME · Chiffrement TLS &amp; HMAC-SHA256 · Aucune IA externe
+      Orbit · Supervision cybersécurité PME · <a href="/site/docs.html" style="text-decoration:underline;">Documentation complète</a> · Chiffrement TLS &amp; HMAC-SHA256
     </footer>
   </div>
 </body>

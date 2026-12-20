@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Orbit — Documentation complète</title>
+  <link rel="stylesheet" href="/site/site.css">
+</head>
+<body>
+  <div class="container">
+    <header class="nav-bar">
+      <a href="/site/" class="brand"><span class="brand-dot"></span> Orbit</a>
+      <nav class="nav-links">
+        <a href="/site/">Accueil</a>
+        <a href="/site/#tarifs">Tarifs</a>
+        <a href="/site/docs.html" style="color:#fff;font-weight:600;">Documentation</a>
+      </nav>
+      <div class="nav-actions">
+        <a href="/connexion.html" class="btn btn-secondary">Connexion</a>
+        <a href="/site/inscription.html" class="btn btn-primary">Essai 14 jours</a>
+      </div>
+    </header>
+
+    <div class="docs-layout">
+      <aside class="docs-toc">
+        <h3>Sommaire</h3>
+        <a href="#architecture">1. Architecture &amp; Sécurité</a>
+        <a href="#demarrage">2. Inscription &amp; Connexion TOTP</a>
+        <a href="#telegram">3. Configurer Telegram (Chat ID)</a>
+        <a href="#deploiement">4. Déployer sur les PC Windows</a>
+        <a href="#regles">5. Les 7 règles de détection</a>
+        <a href="#blocages">6. Blocage IP &amp; Protégées</a>
+        <a href="#audit">7. Cyber-Score &amp; Audit SHA-256</a>
+        <a href="#depannage">8. Dépannage rapide</a>
+      </aside>
+
+      <main class="docs-content">
+        <article id="architecture">
+          <h2>1. Vue d’ensemble &amp; Architecture de sécurité</h2>
+          <p>
+            <strong>Orbit</strong> est une plateforme de supervision cybersécurité conçue pour les PME équipées de postes Windows 10/11. Elle repose sur deux composants :
+          </p>
+          <ul>
+            <li><strong>Le serveur central Orbit</strong> (FastAPI + PostgreSQL) : reçoit les événements, exécute le moteur de détection, héberge le tableau de bord web et envoie les alertes Telegram.</li>
+            <li><strong>L’agent Windows léger</strong> : s’exécute en arrière-plan sous le compte <code>NT AUTHORITY\SYSTEM</code>, collecte les journaux de sécurité et l’activité fichiers, et exécute les ordres de blocage pare-feu validés par le gérant.</li>
+          </ul>
+          <h3>Garanties de sécurité</h3>
+          <ul>
+            <li><strong>Zéro port entrant</strong> sur les PC et le routeur de la PME : les agents initient uniquement des connexions sortantes HTTPS.</li>
+            <li><strong>Authentification machine HMAC-SHA256</strong> : chaque requête agent est signée avec un secret unique, un horodatage (±120 s) et un nonce anti-rejeu.</li>
+            <li><strong>Double authentification TOTP</strong> : connexion protégée par Argon2 + TOTP (et 6 codes de secours). Les actions sensibles (blocage IP, réglage de règle, paramètres Telegram) exigent un <strong>code TOTP neuf</strong>.</li>
+            <li><strong>Cloisonnement multi-entreprise</strong> : chaque PME est isolée par <code>organisation_id</code> et <em>Row-Level Security (RLS)</em> PostgreSQL, avec sa propre chaîne d’audit SHA-256.</li>
+          </ul>
+        </article>
+
+        <article id="demarrage">
+          <h2>2. Inscription &amp; Connexion TOTP</h2>
+          <h3>Créer un espace PME</h3>
+          <ol>
+            <li>Rendez-vous sur <a href="/site/inscription.html" style="text-decoration:underline;">/site/inscription.html</a>.</li>
+            <li>Saisissez le nom de votre entreprise, votre identifiant gérant et un mot de passe robuste (10 caractères minimum).</li>
+            <li>Choisissez la formule (14 jours d’essai gratuit inclus) et, si vous l’avez déjà, votre Chat ID Telegram.</li>
+          </ol>
+          <h3>Scanner le QR Code TOTP</h3>
+          <p>
+            À l’issue de l’inscription, Orbit génère votre secret TOTP chiffré (Fernet) et affiche un <strong>QR Code</strong> :
+          </p>
+          <ul>
+            <li>Scannez-le avec <strong>Google Authenticator</strong>, <strong>Microsoft Authenticator</strong> ou <strong>FreeOTP</strong>.</li>
+            <li>Notez soigneusement les <strong>6 codes de secours</strong> affichés à l’écran : chacun est utilisable une seule fois en cas de perte du téléphone.</li>
+          </ul>
+          <p>
+            En cas de 5 échecs de connexion ou de TOTP consécutifs, le compte est temporairement verrouillé pendant <strong>15 minutes</strong>.
+          </p>
+        </article>
+
+        <article id="telegram">
+          <h2>3. Configurer les alertes Telegram (obtenir son Chat ID)</h2>
+          <p>
+            Pour protéger la confidentialité de votre entreprise, Orbit n’envoie jamais de détails sensibles (IP, noms de comptes ou de fichiers) sur Telegram : uniquement un signal neutre avec le niveau de gravité (ex. <code>[CRITIQUE] Vous avez un message important. Ouvrez votre tableau de bord.</code>).
+          </p>
+          <h3>Étape A — Obtenir votre Chat ID personnel</h3>
+          <ol>
+            <li>Ouvrez l’application <strong>Telegram</strong> sur votre téléphone ou PC.</li>
+            <li>Dans la barre de recherche, tapez <strong><code>@userinfobot</code></strong> (ou <code>@getidsbot</code>) et ouvrez la conversation.</li>
+            <li>Cliquez sur <strong>Démarrer (Start)</strong> : le bot vous répond immédiatement avec votre <code>Id</code> numérique (exemple : <code>6062339199</code>).</li>
+          </ol>
+          <h3>Étape B — Autoriser le bot Orbit à vous écrire</h3>
+          <ol>
+            <li>Recherchez le bot Orbit dans Telegram.</li>
+            <li>Cliquez sur <strong>Démarrer</strong> (ce qui envoie la commande <code>/start</code>). <em>Sans cette étape, Telegram refuse de livrer les notifications.</em></li>
+          </ol>
+          <h3>Étape C — Enregistrer dans Orbit</h3>
+          <p>
+            Connectez-vous au tableau de bord → <strong>Agents</strong> → panneau <strong>Notifications Telegram &amp; Agent</strong> :
+          </p>
+          <ul>
+            <li>Collez votre Chat ID (ou plusieurs séparés par des virgules : <code>6062339199, 123456789</code>).</li>
+            <li>Optionnel : vous pouvez aussi renseigner votre propre jeton Bot Telegram (créé via <code>@BotFather</code>), stocké chiffré en base.</li>
+            <li>Validez avec un code TOTP neuf à 6 chiffres.</li>
+          </ul>
+          <p>
+            Un mécanisme anti-répétition limite l’envoi à <strong>1 notification toutes les 5 minutes (300 s)</strong> par entreprise.
+          </p>
+        </article>
+
+        <article id="deploiement">
+          <h2>4. Déployer l’agent sur les PC Windows de l’entreprise</h2>
+          <p>
+            L’installateur embarque <strong>Python Embeddable officiel</strong> (signé par la Python Software Foundation) et toutes les bibliothèques requises : <strong>aucune installation préalable de Python n’est nécessaire</strong> sur les postes employés.
+          </p>
+          <h3>Procédure sur chaque PC Windows 10 / 11</h3>
+          <ol>
+            <li>Dans votre tableau de bord → <strong>Agents</strong>, cliquez sur <strong>Télécharger l’installateur (.zip)</strong>.</li>
+            <li>L’archive <code>Orbit-Agent-&lt;Entreprise&gt;.zip</code> contient un jeton de déploiement en masse valable <strong>24 heures</strong> (dans la limite du quota de votre formule). Copiez ce même <code>.zip</code> sur les PC à protéger (ex. par clé USB).</li>
+            <li>Décompressez le dossier puis faites un <strong>clic droit sur <code>installer.bat</code> → Exécuter en tant qu’administrateur</strong>.</li>
+            <li>Si Windows SmartScreen affiche <em>« Windows a protégé votre ordinateur »</em> : cliquez sur <strong>Informations complémentaires</strong> → <strong>Exécuter quand même</strong>.</li>
+          </ol>
+          <h3>Ce que fait <code>installer-agent.ps1</code> automatiquement</h3>
+          <ol>
+            <li>Copie les fichiers dans <code>C:\Program Files\Orbit</code>.</li>
+            <li>Ajoute l’exclusion Windows Defender sur ce dossier et resynchronise l’horloge Windows (<code>w32tm</code>).</li>
+            <li>Active l’audit des connexions Windows (<code>4625</code>) via le GUID universel <code>{0CCE9215-69AE-11D9-BED3-505054503030}</code> (indépendant de la langue Windows).</li>
+            <li>Exécute l’enrôlement automatique via <code>jeton_installation.txt</code>, stocke l’identité permanente dans <code>agent\secret.json</code> (ACL restreinte à <code>SYSTEM</code> et <code>Administrateurs</code>) et <strong>supprime</strong> <code>jeton_installation.txt</code>.</li>
+            <li>Crée et démarre la tâche planifiée <strong><code>Orbit-Agent</code></strong> au démarrage sous <code>NT AUTHORITY\SYSTEM</code>.</li>
+          </ol>
+          <h3>Désinstaller proprement un poste</h3>
+          <pre>powershell -ExecutionPolicy Bypass -File "C:\Program Files\Orbit\infra\desinstaller.ps1"</pre>
+        </article>
+
+        <article id="regles">
+          <h2>5. Les 7 règles de détection</h2>
+          <p>
+            Vous pouvez activer/désactiver chaque règle, ajuster son seuil ou sa fenêtre, ou la passer en <strong>mode observation</strong> depuis <strong>Règles &amp; Bilan</strong> (validation TOTP requise).
+          </p>
+          <table class="docs-table">
+            <thead>
+              <tr>
+                <th>Règle</th>
+                <th>MITRE</th>
+                <th>Gravité</th>
+                <th>Ce qu’elle surveille</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>auth-bruteforce-01</code></td>
+                <td>T1110</td>
+                <td>Haute</td>
+                <td>Rafale d’échecs de connexion Windows (<code>4625</code>) depuis une même IP source.</td>
+              </tr>
+              <tr>
+                <td><code>auth-compromis-01</code></td>
+                <td>T1078</td>
+                <td>Critique</td>
+                <td>Connexion réussie (<code>4624</code>) juste après plusieurs échecs (<code>4625</code>) sur le même compte.</td>
+              </tr>
+              <tr>
+                <td><code>compte-cree-01</code></td>
+                <td>T1136</td>
+                <td>Haute</td>
+                <td>Création d’un nouveau compte utilisateur Windows (<code>4720</code>).</td>
+              </tr>
+              <tr>
+                <td><code>groupe-admin-01</code></td>
+                <td>T1098</td>
+                <td>Critique</td>
+                <td>Ajout d’un compte à un groupe local sensible tel qu’Administrateurs (<code>4732</code>).</td>
+              </tr>
+              <tr>
+                <td><code>journal-efface-01</code></td>
+                <td>T1070</td>
+                <td>Critique</td>
+                <td>Effacement du journal de sécurité Windows (<code>1102</code>).</td>
+              </tr>
+              <tr>
+                <td><code>ransomware-fichiers-01</code></td>
+                <td>T1486</td>
+                <td>Critique</td>
+                <td>Modifications/renommages massifs de fichiers ou hausse brutale d’entropie (chiffrement).</td>
+              </tr>
+              <tr>
+                <td><code>agent-silencieux-01</code></td>
+                <td>T1562</td>
+                <td>Moyenne</td>
+                <td>Poste qui ne donne plus signe de vie au-delà du délai configuré.</td>
+              </tr>
+            </tbody>
+          </table>
+        </article>
+
+        <article id="blocages">
+          <h2>6. Réponse aux incidents, Blocage IP &amp; Adresses protégées</h2>
+          <ul>
+            <li><strong>Adresses protégées</strong> (<strong>Protégées</strong>) : ajoutez vos passerelles (ex. <code>192.168.1.1/32</code>), serveurs ou plages internes. Orbit refuse automatiquement tout blocage sur ces adresses, les boucles locales (<code>127.0.0.1</code>) et les plages réservées.</li>
+            <li><strong>Créer un blocage</strong> : depuis le détail d’une alerte contenant une IP source, choisissez la durée (de <strong>15 minutes</strong> à <strong>1440 minutes / 24 h</strong>) et validez avec un code TOTP neuf.</li>
+            <li><strong>Exécution côté Windows</strong> : l’agent récupère l’ordre signé en Ed25519/HMAC, crée la règle pare-feu <code>Orbit-bloc-&lt;id&gt;</code> via <code>netsh advfirewall</code>, puis la supprime automatiquement à expiration (ou immédiatement si vous demandez une <strong>levée anticipée</strong>).</li>
+          </ul>
+        </article>
+
+        <article id="audit">
+          <h2>7. Cyber-Score &amp; Journal d’audit chaîné SHA-256</h2>
+          <p>
+            Dans <strong>Règles &amp; Bilan</strong>, votre <strong>Cyber-Score sur 100</strong> est calculé de manière transparente à partir de vos alertes ouvertes :
+          </p>
+          <pre>Score = 100 - (15 × critiques) - (8 × hautes) - (4 × moyennes) - (1 × basses)</pre>
+          <p>
+            Dans <strong>Audit</strong>, chaque action sensible (connexion, changement de règle, création/levée de blocage, ajout d’adresse protégée, enrôlement) est chaînée cryptographiquement à la précédente en <strong>SHA-256</strong>. Le bouton <strong>Vérifier l’intégrité</strong> recalcule toute la chaîne pour prouver qu’aucune ligne n’a été modifiée ou supprimée.
+          </p>
+        </article>
+
+        <article id="depannage">
+          <h2>8. Dépannage rapide</h2>
+          <ul>
+            <li><strong>« Compte temporairement verrouillé »</strong> : attendez 15 minutes après 5 tentatives erronées.</li>
+            <li><strong>Code TOTP refusé</strong> : vérifiez que l’heure du téléphone et du PC est synchronisée automatiquement, et utilisez un code neuf (un code déjà utilisé dans les 30 s est rejeté contre le rejeu).</li>
+            <li><strong>Jeton d’installation expiré (&gt; 24 h)</strong> : re-téléchargez simplement l’installateur depuis <strong>Agents</strong> pour obtenir un nouveau jeton de 24 h.</li>
+            <li><strong>Coupure Internet sur un poste</strong> : les événements sont gardés dans <code>agent\tampon.db</code> (SQLite) et renvoyés automatiquement dès le retour de la connexion.</li>
+          </ul>
+        </article>
+      </main>
+    </div>
+
+    <footer>
+      Orbit · Documentation officielle · <a href="/site/" style="text-decoration:underline;">Retour à l’accueil</a>
+    </footer>
+  </div>
+</body>
+</html>
