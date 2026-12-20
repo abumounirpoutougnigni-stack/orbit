@@ -1,8 +1,11 @@
 import io
 import zipfile
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 
+import agent.agent as agent_mod
 from agent.maj_client import appliquer_mise_a_jour
 from commun.maj import (
     empreinte_sha256,
@@ -77,3 +80,36 @@ def test_ed25519_ignore_chemins_non_autorises(tmp_path):
     extraits = appliquer_mise_a_jour(archive, sig, pub, tmp_path)
     assert extraits == ["agent/agent.py"]
     assert not (tmp_path.parent / "hors_racine.py").exists()
+
+
+def test_agent_verifier_et_appliquer_maj_automatique(tmp_path, monkeypatch):
+    priv, pub = generer_paire_ed25519()
+    cle_pub = tmp_path / "maj_publique.pem"
+    cle_pub.write_bytes(pub)
+    ver_fichier = tmp_path / "version_maj.txt"
+    (tmp_path / "agent").mkdir()
+
+    archive = _creer_zip({"agent/fichiers.py": b"# v0.7.0\n"})
+    sig = signer_donnees(priv, archive)
+    sha = empreinte_sha256(archive)
+
+    monkeypatch.setattr(agent_mod, "FICHIER_CLE_MAJ", cle_pub)
+    monkeypatch.setattr(agent_mod, "FICHIER_VERSION_MAJ", ver_fichier)
+    monkeypatch.setattr(agent_mod, "RACINE", tmp_path)
+
+    manifeste = {
+        "disponible": True,
+        "version": "0.7.0",
+        "sha256": sha,
+        "signature": sig,
+        "url": "/api/agent/mise-a-jour/archive",
+    }
+
+    with patch("agent.agent.requete_signee", return_value=manifeste), patch(
+        "agent.agent._reponse_signee", return_value=SimpleNamespace(content=archive)
+    ):
+        assert agent_mod.verifier_et_appliquer_maj({"agent_id": "pc-1", "secret": "00" * 32}, redemarrer=False) is True
+        assert ver_fichier.read_text(encoding="utf-8") == "0.7.0"
+        assert (tmp_path / "agent" / "fichiers.py").read_bytes() == b"# v0.7.0\n"
+        # Même version déjà appliquée -> ne ré-applique pas
+        assert agent_mod.verifier_et_appliquer_maj({"agent_id": "pc-1", "secret": "00" * 32}, redemarrer=False) is False

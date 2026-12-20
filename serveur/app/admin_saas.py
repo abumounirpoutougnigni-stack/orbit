@@ -12,6 +12,7 @@ from .db import (
     ORGANISATION_DEFAUT,
     Agent,
     Alerte,
+    DossierSurveille,
     Evenement,
     JournalAudit,
     Organisation,
@@ -99,6 +100,13 @@ def apercu_plateforme(
             .group_by(Evenement.organisation_id)
         ).all()
     )
+    comptes_dossiers = dict(
+        session.execute(
+            select(DossierSurveille.organisation_id, func.count())
+            .where(DossierSurveille.organisation_id != ORGANISATION_DEFAUT, DossierSurveille.actif.is_(True))
+            .group_by(DossierSurveille.organisation_id)
+        ).all()
+    )
     total_evenements = sum(comptes_evenements.values())
 
     details_orgs = []
@@ -125,6 +133,7 @@ def apercu_plateforme(
                 "nb_agents_actifs": sum(1 for a in org_agents if a.actif),
                 "nb_alertes_ouvertes": len(org_alertes),
                 "nb_evenements": comptes_evenements.get(org.id, 0),
+                "nb_dossiers_surveilles": comptes_dossiers.get(org.id, 0),
                 "derniere_activite": max(dernieres).isoformat() if dernieres else None,
             }
         )
@@ -170,6 +179,13 @@ def details_organisation(
         .scalars()
         .all()
     )
+    dossiers = (
+        session.execute(
+            select(DossierSurveille).where(DossierSurveille.organisation_id == org_id).order_by(DossierSurveille.id.desc())
+        )
+        .scalars()
+        .all()
+    )
     return {
         "id": org.id,
         "nom": org.nom,
@@ -197,6 +213,17 @@ def details_organisation(
                 "derniere_activite": a.derniere_activite.isoformat() if a.derniere_activite else None,
             }
             for a in agents
+        ],
+        "dossiers_surveilles": [
+            {
+                "id": d.id,
+                "chemin": d.chemin,
+                "libelle": d.libelle,
+                "agent_id": d.agent_id,
+                "utilisateurs_autorises": d.utilisateurs_autorises,
+                "actif": d.actif,
+            }
+            for d in dossiers
         ],
     }
 

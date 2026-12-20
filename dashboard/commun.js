@@ -13,6 +13,21 @@ async function verifierSession() {
   if (badge) badge.textContent = user.nom;
   const roleBadge = document.getElementById("role-badge");
   if (roleBadge) roleBadge.textContent = user.role;
+  if (user.role !== "superadmin") {
+    const nav = document.querySelector(".nav");
+    if (nav && !nav.querySelector('a[href="/dossiers.html"]')) {
+      const lien = document.createElement("a");
+      lien.href = "/dossiers.html";
+      if (window.location.pathname === "/dossiers.html") lien.className = "active";
+      lien.textContent = "Dossiers sensibles";
+      const apres = nav.querySelector('a[href="/agents.html"]');
+      if (apres && apres.nextSibling) {
+        nav.insertBefore(lien, apres.nextSibling);
+      } else {
+        nav.appendChild(lien);
+      }
+    }
+  }
   const btn = document.getElementById("btn-deconnexion");
   if (btn) {
     btn.addEventListener("click", async () => {

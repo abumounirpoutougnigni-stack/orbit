@@ -31,6 +31,7 @@ from .db import (
     initialiser_schema,
     moteur_sql,
 )
+from .dossiers import routeur as routeur_dossiers
 from .enrolement import routeur as routeur_enrolement
 from .moteur import cycle
 from .notification import gravite_maximale, notifier_organisation
@@ -127,6 +128,7 @@ app.include_router(routeur_admin)
 app.include_router(routeur_vague2)
 app.include_router(routeur_saas)
 app.include_router(routeur_admin_saas)
+app.include_router(routeur_dossiers)
 
 
 @app.middleware("http")

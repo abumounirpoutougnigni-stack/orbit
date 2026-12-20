@@ -13,5 +13,7 @@ serveur/certs/
 agent/secret.json
 agent/ca.pem
 agent/blocages.json
+agent/dossiers.json
+agent/version_maj.txt
 dist/
 

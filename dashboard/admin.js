@@ -14,6 +14,7 @@ const detailsRetour = document.getElementById("details-retour");
 const detailsTotp = document.getElementById("details-totp");
 const corpsDetailsUsers = document.getElementById("corps-details-users");
 const corpsDetailsAgents = document.getElementById("corps-details-agents");
+const corpsDetailsDossiers = document.getElementById("corps-details-dossiers");
 
 let orgEnEdition = null;
 let orgEnDetails = null;
@@ -189,6 +190,28 @@ async function ouvrirDetails(orgId) {
       tdAct.appendChild(btn);
       tr.appendChild(tdAct);
       corpsDetailsAgents.appendChild(tr);
+    }
+  }
+
+  corpsDetailsDossiers.replaceChildren();
+  const dossiers = d.dossiers_surveilles || [];
+  if (!dossiers.length) {
+    const tr = document.createElement("tr");
+    const td = document.createElement("td");
+    td.colSpan = 5;
+    td.className = "empty";
+    td.textContent = "Aucun dossier ou fichier personnalisé.";
+    tr.appendChild(td);
+    corpsDetailsDossiers.appendChild(tr);
+  } else {
+    for (const f of dossiers) {
+      const tr = document.createElement("tr");
+      tr.appendChild(cellule(f.chemin, "mono"));
+      tr.appendChild(cellule(f.libelle || "-"));
+      tr.appendChild(cellule(f.agent_id || "Tous"));
+      tr.appendChild(cellule(f.utilisateurs_autorises || "Non restreint"));
+      tr.appendChild(cellule(f.actif ? "Actif" : "En pause"));
+      corpsDetailsDossiers.appendChild(tr);
     }
   }
   blocDetails.hidden = false;

@@ -36,6 +36,7 @@ TABLES_CLOISONNEES = (
     "journal_audit",
     "commentaires_alertes",
     "parametres_regles",
+    "dossiers_surveilles",
 )
 
 
@@ -255,6 +256,25 @@ class ParametreRegle(Base):
     mode_observation: Mapped[bool] = mapped_column(default=False)
     modifie_par: Mapped[str] = mapped_column(String(64))
     modifie_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class DossierSurveille(Base):
+    __tablename__ = "dossiers_surveilles"
+    __table_args__ = (
+        UniqueConstraint("organisation_id", "chemin", "agent_id", name="uq_dossier_org_chemin_agent"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    organisation_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("organisations.id", ondelete="CASCADE"), default=ORGANISATION_DEFAUT, index=True
+    )
+    chemin: Mapped[str] = mapped_column(String(260))
+    libelle: Mapped[str] = mapped_column(String(100), default="")
+    agent_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    utilisateurs_autorises: Mapped[str] = mapped_column(String(300), default="")
+    actif: Mapped[bool] = mapped_column(default=True)
+    cree_par: Mapped[str] = mapped_column(String(64))
+    cree_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 def assurer_organisation_defaut(session) -> Organisation:

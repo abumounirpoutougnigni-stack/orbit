@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Orbit — Dossiers &amp; Fichiers sensibles</title>
+  <link rel="stylesheet" href="/style.css?v=3">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand-block">
+        <div class="brand"><span class="brand-dot"></span> Orbit</div>
+        <div class="brand-sub">Supervision PME</div>
+      </div>
+
+      <nav class="nav">
+        <a href="/alertes.html">Alertes</a>
+        <a href="/">Événements</a>
+        <a href="/agents.html">Agents</a>
+        <a href="/blocages.html">Blocages</a>
+        <a href="/protegees.html">Protégées</a>
+        <a href="/audit.html">Audit</a>
+        <a href="/regles.html">Règles &amp; Bilan</a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div id="etat-serveur" class="live-pill">
+          <span class="live-dot"></span>
+          <span id="etat-serveur-texte">Connexion...</span>
+        </div>
+        <div class="user-pill">
+          <span id="utilisateur-badge">...</span>
+          <span id="role-badge" class="badge">...</span>
+        </div>
+        <button id="btn-deconnexion" type="button" class="secondary full-width">Déconnexion</button>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <main class="container">
+        <div class="page-header">
+          <div class="page-title-group">
+            <h1>Dossiers &amp; Fichiers sensibles</h1>
+            <p id="etat" class="page-subtitle">Chargement des cibles surveillées...</p>
+          </div>
+          <div class="header-actions">
+            <button id="btn-rafraichir" type="button">Rafraîchir</button>
+          </div>
+        </div>
+
+        <div id="bloc-ajout" class="card detail-card" hidden>
+          <h2>Ajouter un dossier ou fichier à surveiller</h2>
+          <p class="meta">Les agents Windows synchronisent automatiquement cette liste toutes les 30 secondes.</p>
+          <form id="form-dossier" class="inline-form">
+            <input id="chemin" type="text" required placeholder="Chemin (ex: C:\Comptabilite ou D:\Paie\salaires.xlsx)">
+            <input id="libelle" type="text" placeholder="Libellé (ex: Comptabilité)">
+            <select id="agent-id">
+              <option value="">Tous les postes</option>
+            </select>
+            <input id="utilisateurs" type="text" placeholder="Accès autorisés (ex: compta, direction)">
+            <button type="submit">Ajouter</button>
+          </form>
+          <p id="retour-ajout" class="meta"></p>
+        </div>
+
+        <div id="bloc-totp" class="card detail-card" hidden>
+          <div class="inline-form">
+            <input id="totp-action" type="text" inputmode="numeric" maxlength="6" placeholder="Code TOTP (pour pause / suppression)">
+          </div>
+          <p id="retour-action" class="meta"></p>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Chemin</th>
+                <th>Libellé</th>
+                <th>Poste ciblé</th>
+                <th>Utilisateurs autorisés</th>
+                <th>État</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="corps-dossiers"></tbody>
+          </table>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="/commun.js?v=3"></script>
+  <script src="/dossiers.js?v=1"></script>
+</body>
+</html>
