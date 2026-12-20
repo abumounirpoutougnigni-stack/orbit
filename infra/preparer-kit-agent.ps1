@@ -15,16 +15,19 @@ if (Test-Path $Cible) {
 
 New-Item -ItemType Directory -Force (Join-Path $Cible "agent"), (Join-Path $Cible "commun"), (Join-Path $Cible "infra") | Out-Null
 
-foreach ($f in @("agent\agent.py", "agent\collecte.ps1", "agent\fichiers.py", "agent\parefeu.py", "agent\tampon.py")) {
+foreach ($f in @("agent\agent.py", "agent\collecte.ps1", "agent\fichiers.py", "agent\parefeu.py", "agent\tampon.py", "agent\maj_client.py")) {
     Copy-Item (Join-Path $Racine $f) (Join-Path $Cible $f)
 }
-if (Test-Path (Join-Path $Racine "agent\ca.pem")) {
-    Copy-Item (Join-Path $Racine "agent\ca.pem") (Join-Path $Cible "agent\ca.pem")
-} else {
+foreach ($opt in @("agent\ca.pem", "agent\maj_publique.pem")) {
+    if (Test-Path (Join-Path $Racine $opt)) {
+        Copy-Item (Join-Path $Racine $opt) (Join-Path $Cible $opt)
+    }
+}
+if (-not (Test-Path (Join-Path $Racine "agent\ca.pem"))) {
     Write-Warning "agent\ca.pem absent : mode TLS public (Let's Encrypt) ou copiez ca.pem pour un reseau local."
 }
 
-foreach ($f in @("commun\__init__.py", "commun\signature.py", "commun\ordres.py")) {
+foreach ($f in @("commun\__init__.py", "commun\signature.py", "commun\ordres.py", "commun\maj.py")) {
     Copy-Item (Join-Path $Racine $f) (Join-Path $Cible $f)
 }
 

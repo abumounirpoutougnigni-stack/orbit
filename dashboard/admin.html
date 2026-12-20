@@ -40,13 +40,14 @@
             <p id="etat" class="page-subtitle">Chargement de la plateforme...</p>
           </div>
           <div class="header-actions">
+            <input id="filtre-org" type="search" placeholder="Filtrer entreprise ou formule...">
             <button id="btn-rafraichir" type="button">Rafraîchir</button>
           </div>
         </div>
 
         <div class="kpi-grid">
           <div class="kpi-card">
-            <div class="kpi-label">Organisations</div>
+            <div class="kpi-label">Entreprises actives</div>
             <div id="kpi-orgs" class="kpi-value">-</div>
           </div>
           <div class="kpi-card">
@@ -64,7 +65,7 @@
         </div>
 
         <div id="bloc-edition" class="card detail-card" hidden>
-          <h2 id="edit-titre">Modifier l’organisation</h2>
+          <h2 id="edit-titre">Gérer l’entreprise</h2>
           <form id="form-edition" class="inline-form">
             <select id="edit-plan">
               <option value="essentiel">Essentiel</option>
@@ -76,12 +77,56 @@
               <option value="true">Active</option>
               <option value="false">Suspendue</option>
             </select>
-            <input id="edit-essai" type="number" min="1" max="365" placeholder="+ jours essai (opt.)">
+            <input id="edit-essai" type="number" min="1" max="365" placeholder="+ jours essai">
+            <label style="display:flex;align-items:center;gap:6px;font-size:0.9rem;">
+              <input id="edit-abonnement" type="checkbox"> Abonnement payé (illimité)
+            </label>
             <input id="edit-totp" type="text" inputmode="numeric" maxlength="6" placeholder="Code TOTP" required>
             <button type="submit">Appliquer</button>
+            <button id="btn-supprimer-org" type="button" class="danger">Supprimer</button>
             <button id="btn-annuler-edit" type="button" class="secondary">Annuler</button>
           </form>
           <p id="edit-retour" class="meta"></p>
+        </div>
+
+        <div id="bloc-details" class="card detail-card" hidden>
+          <div class="page-header" style="margin-bottom:12px;">
+            <h2 id="details-titre" style="margin:0;">Détails entreprise</h2>
+            <div class="header-actions">
+              <input id="details-totp" type="text" inputmode="numeric" maxlength="6" placeholder="Code TOTP pour action">
+              <button id="btn-fermer-details" type="button" class="secondary">Fermer</button>
+            </div>
+          </div>
+          <p id="details-retour" class="meta"></p>
+          <h3>Utilisateurs</h3>
+          <div class="table-wrap" style="margin-bottom:16px;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Identifiant</th>
+                  <th>Rôle</th>
+                  <th>État</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="corps-details-users"></tbody>
+            </table>
+          </div>
+          <h3>Agents Windows</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Agent ID</th>
+                  <th>Machine</th>
+                  <th>Dernière activité</th>
+                  <th>État</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="corps-details-agents"></tbody>
+            </table>
+          </div>
         </div>
 
         <h2>PME inscrites</h2>
@@ -91,12 +136,12 @@
               <tr>
                 <th>Entreprise</th>
                 <th>Formule</th>
-                <th>Postes (actifs / quota)</th>
-                <th>Alertes ouvertes</th>
+                <th>Postes</th>
+                <th>Alertes / Évts</th>
                 <th>Telegram</th>
-                <th>Fin d’essai</th>
+                <th>Essai / Abonnement</th>
                 <th>Statut</th>
-                <th>Action</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody id="corps-orgs"></tbody>
@@ -123,6 +168,6 @@
   </div>
 
   <script src="/commun.js?v=3"></script>
-  <script src="/admin.js?v=1"></script>
+  <script src="/admin.js?v=2"></script>
 </body>
 </html>

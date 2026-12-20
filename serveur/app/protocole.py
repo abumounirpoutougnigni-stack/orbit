@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from commun.signature import horodatage_valide, secret_agent, verifier_signature
 
-from .db import Agent, FabriqueSession, Nonce
+from .db import Agent, FabriqueSession, Nonce, Organisation
 
 CLE_AGENTS = os.environ["CLE_AGENTS"]
 TAILLE_MAX = 1_000_000
@@ -40,6 +40,14 @@ async def agent_authentifie(request: Request, session: Session = Depends(obtenir
     agent = session.get(Agent, agent_id)
     if agent is None or not agent.actif:
         refuser("agent inconnu ou révoqué")
+    org = session.get(Organisation, agent.organisation_id)
+    if org is not None:
+        if not org.actif:
+            refuser("organisation suspendue")
+        if org.date_fin_essai is not None:
+            fin = org.date_fin_essai if org.date_fin_essai.tzinfo else org.date_fin_essai.replace(tzinfo=timezone.utc)
+            if fin < datetime.now(timezone.utc):
+                refuser("essai expiré")
 
     corps = await request.body()
     if len(corps) > TAILLE_MAX:

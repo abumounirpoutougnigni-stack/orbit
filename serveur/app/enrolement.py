@@ -70,6 +70,14 @@ def enroler(demande: DemandeEnrolement, request: Request, session: Session = Dep
 
     org = session.get(Organisation, org_id)
     if org is not None:
+        if not org.actif:
+            session.rollback()
+            raise HTTPException(status_code=403, detail="Organisation suspendue")
+        if org.date_fin_essai is not None:
+            fin = org.date_fin_essai if org.date_fin_essai.tzinfo else org.date_fin_essai.replace(tzinfo=timezone.utc)
+            if fin < maintenant:
+                session.rollback()
+                raise HTTPException(status_code=403, detail="Période d'essai expirée")
         nb_actifs = session.execute(
             select(func.count()).select_from(Agent).where(Agent.organisation_id == org_id, Agent.actif.is_(True))
         ).scalar_one()

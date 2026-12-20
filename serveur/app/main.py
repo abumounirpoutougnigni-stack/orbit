@@ -4,15 +4,15 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from typing import Any, Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import RedirectResponse
+from fastapi import Cookie, Depends, FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
-from .acces import dechiffrer_secret, exiger_role, utilisateur_connecte, verifier_csrf
+from .acces import NOM_COOKIE, dechiffrer_secret, empreinte, exiger_role, utilisateur_connecte, verifier_csrf
 from .acces import routeur as routeur_acces
 from .admin_saas import routeur as routeur_admin_saas
 from .administration import routeur as routeur_admin
@@ -25,6 +25,7 @@ from .db import (
     Evenement,
     FabriqueSession,
     Organisation,
+    SessionWeb,
     Utilisateur,
     activer_rls,
     initialiser_schema,
@@ -281,6 +282,19 @@ def changer_statut_alerte(
 @app.get("/sante")
 def sante():
     return {"etat": "ok"}
+
+
+@app.get("/")
+def racine(
+    orbit_session: str | None = Cookie(default=None, alias=NOM_COOKIE),
+    session: Session = Depends(obtenir_session),
+):
+    if orbit_session:
+        from datetime import timezone
+        sess = session.get(SessionWeb, empreinte(orbit_session))
+        if sess is not None and sess.expire_le.replace(tzinfo=timezone.utc) > datetime.now(timezone.utc):
+            return FileResponse(str(RACINE / "dashboard" / "index.html"))
+    return RedirectResponse(url="/site/", status_code=307)
 
 
 @app.get("/site")

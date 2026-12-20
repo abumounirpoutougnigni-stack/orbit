@@ -1,20 +1,32 @@
 const etatEl = document.getElementById("etat");
 const corpsOrgs = document.getElementById("corps-orgs");
 const corpsActivite = document.getElementById("corps-activite");
+const filtreOrg = document.getElementById("filtre-org");
+
 const blocEdition = document.getElementById("bloc-edition");
 const formEdition = document.getElementById("form-edition");
 const editTitre = document.getElementById("edit-titre");
 const editRetour = document.getElementById("edit-retour");
 
+const blocDetails = document.getElementById("bloc-details");
+const detailsTitre = document.getElementById("details-titre");
+const detailsRetour = document.getElementById("details-retour");
+const detailsTotp = document.getElementById("details-totp");
+const corpsDetailsUsers = document.getElementById("corps-details-users");
+const corpsDetailsAgents = document.getElementById("corps-details-agents");
+
 let orgEnEdition = null;
+let orgEnDetails = null;
+let toutesOrgs = [];
 
 function ouvrirEdition(org) {
   orgEnEdition = org;
-  editTitre.textContent = "Modifier : " + org.nom;
+  editTitre.textContent = "Gérer : " + org.nom;
   document.getElementById("edit-plan").value = org.plan;
   document.getElementById("edit-quota").value = org.quota_postes;
   document.getElementById("edit-actif").value = org.actif ? "true" : "false";
   document.getElementById("edit-essai").value = "";
+  document.getElementById("edit-abonnement").checked = !org.date_fin_essai;
   document.getElementById("edit-totp").value = "";
   editRetour.textContent = "";
   blocEdition.hidden = false;
@@ -25,6 +37,11 @@ document.getElementById("btn-annuler-edit").addEventListener("click", () => {
   orgEnEdition = null;
 });
 
+document.getElementById("btn-fermer-details").addEventListener("click", () => {
+  blocDetails.hidden = true;
+  orgEnDetails = null;
+});
+
 formEdition.addEventListener("submit", async (e) => {
   e.preventDefault();
   if (!orgEnEdition) return;
@@ -33,6 +50,7 @@ formEdition.addEventListener("submit", async (e) => {
     plan: document.getElementById("edit-plan").value,
     quota_postes: Number(document.getElementById("edit-quota").value),
     actif: document.getElementById("edit-actif").value === "true",
+    activer_abonnement: document.getElementById("edit-abonnement").checked,
     code: document.getElementById("edit-totp").value.trim(),
   };
   if (essaiVal) payload.prolonger_essai_jours = Number(essaiVal);
@@ -42,7 +60,7 @@ formEdition.addEventListener("submit", async (e) => {
     headers: { "Content-Type": "application/json", "X-CSRF-Token": CSRF_TOKEN },
     body: JSON.stringify(payload),
   });
-  const data = await res.json();
+  const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     editRetour.textContent = "Erreur : " + (data.detail || res.status);
     return;
@@ -51,6 +69,187 @@ formEdition.addEventListener("submit", async (e) => {
   orgEnEdition = null;
   chargerTout();
 });
+
+document.getElementById("btn-supprimer-org").addEventListener("click", async () => {
+  if (!orgEnEdition) return;
+  const code = document.getElementById("edit-totp").value.trim();
+  if (code.length !== 6) {
+    editRetour.textContent = "Saisissez d'abord votre code TOTP à 6 chiffres pour supprimer.";
+    return;
+  }
+  if (!window.confirm("Supprimer définitivement " + orgEnEdition.nom + " et toutes ses données ?")) return;
+  const res = await fetch("/api/admin/organisations/" + encodeURIComponent(orgEnEdition.id) + "/supprimer", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": CSRF_TOKEN },
+    body: JSON.stringify({ code }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    editRetour.textContent = "Erreur : " + (data.detail || res.status);
+    return;
+  }
+  blocEdition.hidden = true;
+  orgEnEdition = null;
+  if (orgEnDetails === data.supprimee) {
+    blocDetails.hidden = true;
+    orgEnDetails = null;
+  }
+  chargerTout();
+});
+
+async function actionAdminDetails(url, payload) {
+  const code = detailsTotp.value.trim();
+  if (code.length !== 6) {
+    detailsRetour.textContent = "Saisissez un code TOTP à 6 chiffres en haut du panneau.";
+    return;
+  }
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": CSRF_TOKEN },
+    body: JSON.stringify({ ...payload, code }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    detailsRetour.textContent = "Erreur : " + (data.detail || res.status);
+    return;
+  }
+  detailsTotp.value = "";
+  detailsRetour.textContent = "Action appliquée.";
+  if (orgEnDetails) ouvrirDetails(orgEnDetails);
+  chargerTout();
+}
+
+async function ouvrirDetails(orgId) {
+  orgEnDetails = orgId;
+  detailsRetour.textContent = "";
+  const res = await fetch("/api/admin/organisations/" + encodeURIComponent(orgId) + "/details");
+  if (!res.ok) {
+    detailsRetour.textContent = "Impossible de charger les détails.";
+    return;
+  }
+  const d = await res.json();
+  detailsTitre.textContent = "Détails : " + d.nom + " (" + d.plan + ")";
+
+  corpsDetailsUsers.replaceChildren();
+  for (const u of d.utilisateurs) {
+    const tr = document.createElement("tr");
+    tr.appendChild(cellule(u.nom, "mono"));
+    tr.appendChild(cellule(u.role));
+    const etatTxt = !u.actif ? "Suspendu" : u.verrouille ? "Verrouillé" : "Actif";
+    tr.appendChild(cellule(etatTxt));
+
+    const tdAct = document.createElement("td");
+    const btnToggle = document.createElement("button");
+    btnToggle.type = "button";
+    btnToggle.className = u.actif ? "danger" : "secondary";
+    btnToggle.textContent = u.actif ? "Suspendre" : "Réactiver";
+    btnToggle.addEventListener("click", () =>
+      actionAdminDetails("/api/admin/utilisateurs/" + u.id + "/etat", { actif: !u.actif })
+    );
+    tdAct.appendChild(btnToggle);
+    if (u.verrouille) {
+      const btnDeverr = document.createElement("button");
+      btnDeverr.type = "button";
+      btnDeverr.className = "secondary";
+      btnDeverr.style.marginLeft = "6px";
+      btnDeverr.textContent = "Déverrouiller";
+      btnDeverr.addEventListener("click", () =>
+        actionAdminDetails("/api/admin/utilisateurs/" + u.id + "/etat", { deverrouiller: true })
+      );
+      tdAct.appendChild(btnDeverr);
+    }
+    tr.appendChild(tdAct);
+    corpsDetailsUsers.appendChild(tr);
+  }
+
+  corpsDetailsAgents.replaceChildren();
+  if (!d.agents.length) {
+    const tr = document.createElement("tr");
+    const td = document.createElement("td");
+    td.colSpan = 5;
+    td.className = "empty";
+    td.textContent = "Aucun agent enregistré.";
+    tr.appendChild(td);
+    corpsDetailsAgents.appendChild(tr);
+  } else {
+    for (const a of d.agents) {
+      const tr = document.createElement("tr");
+      tr.appendChild(cellule(a.agent_id, "mono"));
+      tr.appendChild(cellule(a.nom));
+      tr.appendChild(cellule(formaterDate(a.derniere_activite)));
+      tr.appendChild(cellule(a.actif ? "Actif" : "Révoqué"));
+      const tdAct = document.createElement("td");
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = a.actif ? "danger" : "secondary";
+      btn.textContent = a.actif ? "Révoquer" : "Réactiver";
+      btn.addEventListener("click", () =>
+        actionAdminDetails("/api/admin/agents/" + encodeURIComponent(a.agent_id) + "/etat", { actif: !a.actif })
+      );
+      tdAct.appendChild(btn);
+      tr.appendChild(tdAct);
+      corpsDetailsAgents.appendChild(tr);
+    }
+  }
+  blocDetails.hidden = false;
+}
+
+function afficherOrgs() {
+  const terme = (filtreOrg.value || "").trim().toLowerCase();
+  const filtrees = toutesOrgs.filter(
+    (o) => !terme || o.nom.toLowerCase().includes(terme) || o.plan.toLowerCase().includes(terme)
+  );
+  corpsOrgs.replaceChildren();
+  if (!filtrees.length) {
+    const tr = document.createElement("tr");
+    const td = document.createElement("td");
+    td.colSpan = 8;
+    td.className = "empty";
+    td.textContent = "Aucune entreprise inscrite.";
+    tr.appendChild(td);
+    corpsOrgs.appendChild(tr);
+    return;
+  }
+  for (const o of filtrees) {
+    const tr = document.createElement("tr");
+    tr.appendChild(cellule(o.nom));
+    tr.appendChild(cellule(o.plan));
+    tr.appendChild(cellule(o.nb_agents_actifs + " / " + o.quota_postes));
+    tr.appendChild(cellule(o.nb_alertes_ouvertes + " / " + o.nb_evenements));
+    tr.appendChild(cellule(o.telegram_configure ? "Configuré" : "Non"));
+    const essaiTxt = !o.date_fin_essai
+      ? "Abonnement actif"
+      : o.essai_expire
+      ? "Expiré"
+      : formaterDate(o.date_fin_essai);
+    tr.appendChild(cellule(essaiTxt));
+
+    const tdStatut = document.createElement("td");
+    const badge = document.createElement("span");
+    badge.className = o.actif && !o.essai_expire ? "badge ok" : "badge err";
+    badge.textContent = !o.actif ? "Suspendue" : o.essai_expire ? "Expirée" : "Active";
+    tdStatut.appendChild(badge);
+    tr.appendChild(tdStatut);
+
+    const tdAct = document.createElement("td");
+    const btnDetails = document.createElement("button");
+    btnDetails.type = "button";
+    btnDetails.className = "secondary";
+    btnDetails.textContent = "Détails";
+    btnDetails.addEventListener("click", () => ouvrirDetails(o.id));
+    tdAct.appendChild(btnDetails);
+
+    const btnGerer = document.createElement("button");
+    btnGerer.type = "button";
+    btnGerer.style.marginLeft = "6px";
+    btnGerer.textContent = "Gérer";
+    btnGerer.addEventListener("click", () => ouvrirEdition(o));
+    tdAct.appendChild(btnGerer);
+
+    tr.appendChild(tdAct);
+    corpsOrgs.appendChild(tr);
+  }
+}
 
 async function chargerTout() {
   try {
@@ -71,33 +270,8 @@ async function chargerTout() {
     document.getElementById("kpi-alertes").textContent = data.totaux.alertes_ouvertes;
     document.getElementById("kpi-evenements").textContent = data.totaux.evenements;
 
-    corpsOrgs.replaceChildren();
-    for (const o of data.organisations) {
-      const tr = document.createElement("tr");
-      tr.appendChild(cellule(o.nom));
-      tr.appendChild(cellule(o.plan));
-      tr.appendChild(cellule(o.nb_agents_actifs + " / " + o.quota_postes));
-      tr.appendChild(cellule(String(o.nb_alertes_ouvertes)));
-      tr.appendChild(cellule(o.telegram_configure ? "Configuré" : "Non configuré"));
-      tr.appendChild(cellule(formaterDate(o.date_fin_essai)));
-
-      const tdStatut = document.createElement("td");
-      const badge = document.createElement("span");
-      badge.className = o.actif ? "badge ok" : "badge err";
-      badge.textContent = o.actif ? "Active" : "Suspendue";
-      tdStatut.appendChild(badge);
-      tr.appendChild(tdStatut);
-
-      const tdAct = document.createElement("td");
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "secondary";
-      btn.textContent = "Gérer";
-      btn.addEventListener("click", () => ouvrirEdition(o));
-      tdAct.appendChild(btn);
-      tr.appendChild(tdAct);
-      corpsOrgs.appendChild(tr);
-    }
+    toutesOrgs = data.organisations;
+    afficherOrgs();
 
     if (resAct.ok) {
       const activite = await resAct.json();
@@ -119,6 +293,7 @@ async function chargerTout() {
   }
 }
 
+filtreOrg.addEventListener("input", afficherOrgs);
 document.getElementById("btn-rafraichir").addEventListener("click", chargerTout);
 
 (async () => {

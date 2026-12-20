@@ -124,8 +124,13 @@ def cycle(session, regles, maintenant=None, organisation_id=None):
         session.commit()
         return nouvelles
 
-    org_ids = session.execute(select(Organisation.id).where(Organisation.actif.is_(True))).scalars().all()
-    if not org_ids:
+    orgs = session.execute(select(Organisation).where(Organisation.actif.is_(True))).scalars().all()
+    org_ids = [
+        o.id
+        for o in orgs
+        if o.date_fin_essai is None or _utc(o.date_fin_essai) >= maintenant
+    ]
+    if not org_ids and not orgs:
         org_ids = [ORGANISATION_DEFAUT]
     nouvelles = []
     for oid in org_ids:

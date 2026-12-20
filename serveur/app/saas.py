@@ -1,5 +1,6 @@
 import base64
 import io
+import ipaddress
 import json
 import os
 import re
@@ -8,6 +9,7 @@ import uuid
 import zipfile
 from datetime import datetime, timedelta, timezone
 from typing import Literal
+from urllib.parse import urlparse
 
 import pyotp
 import qrcode
@@ -139,17 +141,31 @@ def inscrire_pme(
     }
 
 
+def _est_url_publique(serveur_url: str) -> bool:
+    hote = (urlparse(serveur_url).hostname or "").lower()
+    if not hote or hote == "localhost":
+        return False
+    try:
+        ipaddress.ip_address(hote)
+        return False
+    except ValueError:
+        return True
+
+
 def _construire_zip_installateur(jeton: str, serveur_url: str, intervalle: int) -> io.BytesIO:
     modele_zip = RACINE / "dist" / "Orbit-Agent-modele.zip"
     dossier_kit = RACINE / "dist" / "orbit-agent"
     tampon = io.BytesIO()
+    exclure = {".env", "jeton_installation.txt"}
+    if _est_url_publique(serveur_url):
+        exclure.add("agent/ca.pem")
 
     if modele_zip.exists():
         with zipfile.ZipFile(modele_zip, "r") as src, zipfile.ZipFile(
             tampon, "w", compression=zipfile.ZIP_DEFLATED
         ) as dst:
             for item in src.infolist():
-                if item.filename in (".env", "jeton_installation.txt"):
+                if item.filename.replace("\\", "/") in exclure:
                     continue
                 dst.writestr(item, src.read(item.filename))
             dst.writestr("jeton_installation.txt", jeton + "\n")
@@ -162,7 +178,7 @@ def _construire_zip_installateur(jeton: str, serveur_url: str, intervalle: int) 
             for chemin in dossier_kit.rglob("*"):
                 if chemin.is_file():
                     rel = chemin.relative_to(dossier_kit).as_posix()
-                    if rel in (".env", "jeton_installation.txt"):
+                    if rel in exclure:
                         continue
                     dst.write(chemin, rel)
             dst.writestr("jeton_installation.txt", jeton + "\n")

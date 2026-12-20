@@ -16,7 +16,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from .audit import ajouter_audit
-from .db import CodeSecours, FabriqueSession, SessionWeb, Utilisateur, definir_contexte_organisation
+from .db import CodeSecours, FabriqueSession, Organisation, SessionWeb, Utilisateur, definir_contexte_organisation
 
 NOM_COOKIE = "orbit_session"
 DUREE_SESSION_SECONDES = 3600
@@ -123,6 +123,28 @@ class DemandeConnexion(BaseModel):
     code_totp: str = Field(min_length=6, max_length=32)
 
 
+def _utc(dt: datetime | None) -> datetime | None:
+    if dt is not None and dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt
+
+
+def verifier_organisation_active(session: Session, utilisateur: Utilisateur, maintenant: datetime | None = None) -> str | None:
+    """Retourne une raison de blocage si l'organisation est suspendue ou son essai expiré."""
+    if utilisateur.role == "superadmin":
+        return None
+    org = session.get(Organisation, utilisateur.organisation_id)
+    if org is None:
+        return None
+    if not org.actif:
+        return "Organisation suspendue. Contactez l’administrateur Orbit."
+    maintenant = maintenant or datetime.now(timezone.utc)
+    fin_essai = _utc(org.date_fin_essai)
+    if fin_essai is not None and fin_essai < maintenant:
+        return "Période d’essai expirée. Contactez l’administrateur Orbit."
+    return None
+
+
 def _session_courante(
     orbit_session: str | None = Cookie(default=None, alias=NOM_COOKIE),
     session: Session = Depends(obtenir_session),
@@ -131,11 +153,16 @@ def _session_courante(
         raise HTTPException(status_code=401, detail="Connexion requise")
     maintenant = datetime.now(timezone.utc)
     sess = session.get(SessionWeb, empreinte(orbit_session))
-    if sess is None or sess.expire_le <= maintenant:
+    if sess is None or _utc(sess.expire_le) <= maintenant:
         raise HTTPException(status_code=401, detail="Session expirée ou invalide")
     utilisateur = session.get(Utilisateur, sess.utilisateur_id)
     if utilisateur is None or not utilisateur.actif:
         raise HTTPException(status_code=401, detail="Compte inactif")
+    raison_org = verifier_organisation_active(session, utilisateur, maintenant)
+    if raison_org:
+        session.execute(delete(SessionWeb).where(SessionWeb.utilisateur_id == utilisateur.id))
+        session.commit()
+        raise HTTPException(status_code=403, detail=raison_org)
     definir_contexte_organisation(session, utilisateur.organisation_id)
     return sess, utilisateur
 
@@ -184,6 +211,19 @@ def connexion(
         ajouter_audit(session, demande.nom[:64], "connexion_echec", hote, {"raison": "inconnu_ou_inactif"})
         session.commit()
         raise HTTPException(status_code=401, detail="Identifiants invalides")
+
+    raison_org = verifier_organisation_active(session, utilisateur, maintenant)
+    if raison_org:
+        ajouter_audit(
+            session,
+            utilisateur.nom,
+            "connexion_echec",
+            hote,
+            {"raison": "organisation_bloquee"},
+            organisation_id=utilisateur.organisation_id,
+        )
+        session.commit()
+        raise HTTPException(status_code=403, detail=raison_org)
 
     if utilisateur.verrouille_jusquau and utilisateur.verrouille_jusquau > maintenant:
         ajouter_audit(
