@@ -13,6 +13,7 @@ os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
 os.environ.setdefault("CLE_FERNET", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
 os.environ.setdefault("CLE_AGENTS", "00" * 32)
 
+from agent.bouclier import CoffreFort
 from agent.fichiers import GestionnaireSurveillance
 from serveur.app.acces import _DERNIERS_CODES_TOTP, chiffrer_totp, hacher_mot_de_passe
 from serveur.app.admin_saas import apercu_plateforme, details_organisation
@@ -147,7 +148,7 @@ def test_gestionnaire_surveillance_dossier_et_fichier_isole(tmp_path):
     fichier_ignore = parent_autre / "bruit.txt"
     fichier_ignore.write_text("normal", encoding="utf-8")
 
-    g = GestionnaireSurveillance("pc-test")
+    g = GestionnaireSurveillance("pc-test", coffre=CoffreFort(tmp_path / "vault"))
     try:
         actifs = g.synchroniser(
             [

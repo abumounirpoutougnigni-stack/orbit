@@ -174,6 +174,7 @@ def lister_agents(
             "agent_id": a.agent_id,
             "nom": a.nom,
             "actif": a.actif,
+            "en_quarantaine": a.en_quarantaine,
             "derniere_activite": a.derniere_activite.isoformat() if a.derniere_activite else None,
         }
         for a in agents

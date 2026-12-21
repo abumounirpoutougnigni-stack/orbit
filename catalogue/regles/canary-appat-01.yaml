@@ -1,0 +1,11 @@
+id: canary-appat-01
+titre: Fichier appât anti-rançongiciel touché
+type: unitaire
+source: fichiers
+code: appat
+gravite: critique
+mitre: T1486
+seuil: 3
+fenetre_secondes: 60
+anti_repetition_secondes: 60
+champs_groupement: [agent_id, dossier]

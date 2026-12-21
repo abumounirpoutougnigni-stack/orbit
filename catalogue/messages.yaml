@@ -39,3 +39,9 @@ journal-efface-01:
   message: "{machine} : le journal de sécurité Windows a été vidé par « {acteur} »."
   explication: "Quelqu'un a peut-être effacé ses traces après une intrusion."
   conseil: "Isoler le poste pour vérification et changer les mots de passe d'administration."
+
+canary-appat-01:
+  titre: "Fichier appât anti-rançongiciel touché"
+  message: "{machine} : le fichier leurre du dossier « {dossier} » a été altéré. Quarantaine réseau activée."
+  explication: "Un programme malveillant a tenté de modifier ou chiffrer un fichier piège invisible."
+  conseil: "Laisser le poste en quarantaine, vérifier le processus responsable puis restaurer le coffre-fort sain."

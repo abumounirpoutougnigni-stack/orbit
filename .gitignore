@@ -14,6 +14,7 @@ agent/secret.json
 agent/ca.pem
 agent/blocages.json
 agent/dossiers.json
+agent/quarantaine.json
 agent/version_maj.txt
 dist/
 

@@ -1,7 +1,9 @@
 import ipaddress
 import json
+import socket
 import subprocess
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -16,8 +18,19 @@ from commun.ordres import (
     verifier_ordre,
 )
 
+try:
+    from agent.bouclier import CoffreFort
+except ImportError:
+    from bouclier import CoffreFort
+
 DOSSIER = Path(__file__).resolve().parent
 FICHIER_BLOCAGES = DOSSIER / "blocages.json"
+FICHIER_QUARANTAINE = DOSSIER / "quarantaine.json"
+REGLES_QUARANTAINE = (
+    "Orbit-Quarantaine-Allow-Serveur",
+    "Orbit-Quarantaine-Block-Out",
+    "Orbit-Quarantaine-Block-In",
+)
 
 
 def restreindre_acces(chemin: Path) -> None:
@@ -82,6 +95,8 @@ def valider_ordre_local(ordre: dict, identite: dict, protegees: list[str], bloca
     action = ordre.get("action")
     if action not in ACTIONS:
         return False, "action non autorisée"
+    if action in ("isoler_poste", "lever_isolation", "restaurer_coffre"):
+        return True, action
     try:
         duree = int(ordre.get("duree_minutes", 0))
     except (TypeError, ValueError):
@@ -103,12 +118,60 @@ def valider_ordre_local(ordre: dict, identite: dict, protegees: list[str], bloca
     return True, str(ip)
 
 
+def activer_quarantaine_reseau(
+    serveur_url: str,
+    executeur=executer_netsh,
+    fichier_etat: Path = FICHIER_QUARANTAINE,
+) -> tuple[bool, str]:
+    """Isole le poste sur le réseau tout en conservant la liaison vers le serveur Orbit."""
+    hote = (urlparse(serveur_url).hostname or "").strip()
+    ip_serveur = ""
+    if hote:
+        try:
+            ip_serveur = socket.gethostbyname(hote)
+        except OSError:
+            ip_serveur = ""
+
+    for regle in REGLES_QUARANTAINE:
+        executeur(["delete", "rule", f"name={regle}"])
+
+    if ip_serveur:
+        ok_allow, det = executeur(
+            ["add", "rule", f"name={REGLES_QUARANTAINE[0]}", "dir=out", "action=allow", f"remoteip={ip_serveur}"]
+        )
+        if not ok_allow:
+            return False, det or "échec règle allow serveur"
+
+    ok_out, det_out = executeur(["add", "rule", f"name={REGLES_QUARANTAINE[1]}", "dir=out", "action=block"])
+    ok_in, det_in = executeur(["add", "rule", f"name={REGLES_QUARANTAINE[2]}", "dir=in", "action=block"])
+    if not (ok_out and ok_in):
+        return False, det_out or det_in or "échec activation quarantaine"
+
+    fichier_etat.write_text(
+        json.dumps({"active": True, "depuis": datetime.now(timezone.utc).isoformat()}),
+        encoding="utf-8",
+    )
+    return True, "poste isolé en quarantaine réseau"
+
+
+def lever_quarantaine_reseau(
+    executeur=executer_netsh,
+    fichier_etat: Path = FICHIER_QUARANTAINE,
+) -> tuple[bool, str]:
+    for regle in REGLES_QUARANTAINE:
+        executeur(["delete", "rule", f"name={regle}"])
+    fichier_etat.unlink(missing_ok=True)
+    return True, "quarantaine levée"
+
+
 def appliquer_ordre(
     ordre: dict,
     identite: dict,
     protegees: list[str],
     fichier: Path = FICHIER_BLOCAGES,
     executeur=executer_netsh,
+    serveur_url: str = "",
+    coffre: CoffreFort | None = None,
 ) -> tuple[str, str]:
     blocages = charger_blocages(fichier)
     ok, info = valider_ordre_local(ordre, identite, protegees, blocages)
@@ -116,6 +179,17 @@ def appliquer_ordre(
         return "refuse", info
 
     action = ordre["action"]
+    if action == "isoler_poste":
+        succes, detail = activer_quarantaine_reseau(serveur_url, executeur=executeur)
+        return ("execute" if succes else "echec"), detail
+    if action == "lever_isolation":
+        succes, detail = lever_quarantaine_reseau(executeur=executeur)
+        return ("execute" if succes else "echec"), detail
+    if action == "restaurer_coffre":
+        gestion_coffre = coffre or CoffreFort()
+        restaures = gestion_coffre.restaurer_tout()
+        return "execute", f"{len(restaures)} fichier(s) restauré(s)"
+
     if action == "bloquer_ip":
         regle = nom_regle(ordre["id"])
         succes, detail = executeur(

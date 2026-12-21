@@ -10,6 +10,11 @@ from pathlib import Path
 from watchdog.events import FileSystemEventHandler
 from watchdog.observers import Observer
 
+try:
+    from agent.bouclier import CoffreFort, est_appat, placer_appat
+except ImportError:
+    from bouclier import CoffreFort, est_appat, placer_appat
+
 TAILLE_ECHANTILLON = 65536
 SEUIL_ENTROPIE = 7.2
 
@@ -47,6 +52,8 @@ class _ObservateurFichiers(FileSystemEventHandler):
         fichier_cible: Path | None = None,
         libelle: str = "",
         utilisateurs_autorises: list[str] | None = None,
+        coffre: CoffreFort | None = None,
+        on_appat=None,
     ):
         self.agent_id = agent_id
         self.dossier = dossier
@@ -54,6 +61,8 @@ class _ObservateurFichiers(FileSystemEventHandler):
         self.fichier_cible = fichier_cible.resolve() if fichier_cible else None
         self.libelle = libelle
         self.utilisateurs_autorises = utilisateurs_autorises or []
+        self.coffre = coffre
+        self.on_appat = on_appat
         self.machine = os.getenv("COMPUTERNAME", agent_id)
 
     def _correspond_cible(self, chemin: Path) -> bool:
@@ -67,6 +76,7 @@ class _ObservateurFichiers(FileSystemEventHandler):
     def _pousser(self, action: str, chemin: Path, extension_changee: bool = False):
         if chemin.is_dir() or not self._correspond_cible(chemin):
             return
+        appat_touche = est_appat(chemin)
         ent = entropie_shannon(chemin)
         try:
             rel = str(chemin.relative_to(self.dossier))
@@ -83,6 +93,25 @@ class _ObservateurFichiers(FileSystemEventHandler):
         }
         if self.utilisateurs_autorises:
             champs["utilisateurs_autorises"] = self.utilisateurs_autorises
+
+        if appat_touche:
+            if self.on_appat is not None:
+                self.on_appat(chemin)
+            self.file.put(
+                {
+                    "id_evenement": f"{self.agent_id}-appat-{secrets.token_hex(6)}",
+                    "agent_id": self.agent_id,
+                    "horodatage": datetime.now(timezone.utc).isoformat(),
+                    "source": "fichiers",
+                    "code": "appat",
+                    "champs": champs,
+                }
+            )
+            return
+
+        if self.coffre is not None and not extension_changee:
+            self.coffre.sauvegarder_fichier(chemin, self.dossier, entropie=ent)
+
         self.file.put(
             {
                 "id_evenement": f"{self.agent_id}-fic-{secrets.token_hex(6)}",
@@ -107,16 +136,21 @@ class _ObservateurFichiers(FileSystemEventHandler):
             src = Path(event.src_path)
             dst = Path(event.dest_path)
             if self._correspond_cible(src) or self._correspond_cible(dst):
-                self._pousser("renomme", dst, src.suffix.lower() != dst.suffix.lower())
+                if est_appat(src) or est_appat(dst):
+                    self._pousser("appat", src if est_appat(src) else dst, True)
+                else:
+                    self._pousser("renomme", dst, src.suffix.lower() != dst.suffix.lower())
 
 
 class GestionnaireSurveillance:
-    """Gère dynamiquement plusieurs dossiers et fichiers sensibles à surveiller."""
+    """Gère dynamiquement dossiers, fichiers sensibles, appâts Canary et coffre-fort."""
 
-    def __init__(self, agent_id: str):
+    def __init__(self, agent_id: str, coffre: CoffreFort | None = None, on_appat=None):
         self.agent_id = agent_id
         self.file: queue.Queue = queue.Queue()
         self.observer: Observer | None = None
+        self.coffre = coffre if coffre is not None else CoffreFort()
+        self.on_appat = on_appat
         self._signature_courante: tuple = ()
 
     def synchroniser(self, cibles: list[dict | str]) -> list[str]:
@@ -147,16 +181,23 @@ class GestionnaireSurveillance:
             if not p.exists():
                 continue
             if p.is_dir():
+                placer_appat(p)
+                self.coffre.sauvegarder_dossier(p)
                 obs.schedule(
-                    _ObservateurFichiers(self.agent_id, p, self.file, None, libelle, list(autorises)),
+                    _ObservateurFichiers(
+                        self.agent_id, p, self.file, None, libelle, list(autorises), self.coffre, self.on_appat
+                    ),
                     str(p),
                     recursive=True,
                 )
                 planifies += 1
                 actifs.append(str(p))
             elif p.is_file():
+                self.coffre.sauvegarder_fichier(p, p.parent, entropie=0.0)
                 obs.schedule(
-                    _ObservateurFichiers(self.agent_id, p.parent, self.file, p, libelle, list(autorises)),
+                    _ObservateurFichiers(
+                        self.agent_id, p.parent, self.file, p, libelle, list(autorises), self.coffre, self.on_appat
+                    ),
                     str(p.parent),
                     recursive=False,
                 )

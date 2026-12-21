@@ -102,6 +102,7 @@ class Agent(Base):
     nom: Mapped[str] = mapped_column(String(40))
     version_secret: Mapped[int] = mapped_column(default=1)
     actif: Mapped[bool] = mapped_column(default=True)
+    en_quarantaine: Mapped[bool] = mapped_column(default=False)
     cree_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     derniere_activite: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
@@ -325,6 +326,9 @@ def initialiser_schema(moteur=moteur_sql) -> None:
             conn.execute(
                 text(f"CREATE INDEX IF NOT EXISTS ix_{table}_organisation_id ON {table} (organisation_id)")
             )
+        conn.execute(
+            text("ALTER TABLE agents ADD COLUMN IF NOT EXISTS en_quarantaine BOOLEAN NOT NULL DEFAULT FALSE")
+        )
         # Migration contrainte adresses_protegees (globale -> par organisation)
         conn.execute(text("ALTER TABLE adresses_protegees DROP CONSTRAINT IF EXISTS adresses_protegees_reseau_key"))
         conn.execute(

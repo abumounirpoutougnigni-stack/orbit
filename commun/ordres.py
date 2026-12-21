@@ -3,7 +3,7 @@ import hmac
 import ipaddress
 import re
 
-ACTIONS = ("bloquer_ip", "lever_blocage")
+ACTIONS = ("bloquer_ip", "lever_blocage", "isoler_poste", "lever_isolation", "restaurer_coffre")
 DUREE_MIN = 5
 DUREE_MAX = 1440
 MAX_BLOCAGES = 5

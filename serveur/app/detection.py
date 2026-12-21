@@ -64,16 +64,19 @@ def detecter_unitaire(evenements, regle):
         champs = e.get("champs") or {}
         compte = str(champs.get("compte") or "-")
         acteur = str(champs.get("acteur") or "inconnu")
+        dossier = str(champs.get("dossier") or "-")
+        ident = dossier if (compte == "-" and dossier != "-") else compte
         detections.append(
             {
                 "regle_id": regle["id"],
                 "agent_id": e["agent_id"],
-                "cle": f"{regle['code']}:{compte}",
+                "cle": f"{regle['code']}:{ident}",
                 "gravite": regle["gravite"],
                 "parametres": {
                     "machine": champs.get("machine") or e["agent_id"],
                     "compte": compte,
                     "acteur": acteur,
+                    "dossier": dossier,
                     "dernier_evenement": e["horodatage"].isoformat(),
                 },
                 "evenements_lies": [e["id_evenement"]],
@@ -206,16 +209,19 @@ def detecter_unitaire(evenements, regle):
         champs = e.get("champs") or {}
         compte = str(champs.get("compte") or "-")
         acteur = str(champs.get("acteur") or "inconnu")
+        dossier = str(champs.get("dossier") or "-")
+        ident = dossier if (compte == "-" and dossier != "-") else compte
         detections.append(
             {
                 "regle_id": regle["id"],
                 "agent_id": e["agent_id"],
-                "cle": f"{regle['code']}:{compte}",
+                "cle": f"{regle['code']}:{ident}",
                 "gravite": regle["gravite"],
                 "parametres": {
                     "machine": champs.get("machine") or e["agent_id"],
                     "compte": compte,
                     "acteur": acteur,
+                    "dossier": dossier,
                     "dernier_evenement": e["horodatage"].isoformat(),
                 },
                 "evenements_lies": [e["id_evenement"]],

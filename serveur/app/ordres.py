@@ -12,7 +12,7 @@ from commun.signature import secret_agent
 
 from .acces import exiger_role, limiter, utilisateur_courant, verifier_action_sensible, verifier_csrf
 from .audit import ajouter_audit
-from .db import AdresseProtegee, Alerte, Ordre
+from .db import AdresseProtegee, Agent, Alerte, Ordre
 from .protocole import CLE_AGENTS, agent_authentifie, obtenir_session
 
 routeur = APIRouter()
@@ -33,6 +33,12 @@ class DemandeLevee(BaseModel):
 class ResultatOrdre(BaseModel):
     statut: Literal["execute", "echec", "refuse", "termine"]
     detail: str = Field(default="", max_length=200)
+
+
+class DemandeActionPoste(BaseModel):
+    agent_id: str = Field(min_length=1, max_length=64)
+    action: Literal["isoler_poste", "lever_isolation", "restaurer_coffre"]
+    code: str = Field(min_length=6, max_length=6)
 
 
 def presenter_ordre(o):
@@ -257,7 +263,11 @@ async def resultat_de_l_agent(
     if corps.statut == "execute":
         ordre.statut = "execute"
         ordre.execute_le = maintenant
-        if ordre.action == "bloquer_ip":
+        if ordre.action == "isoler_poste":
+            agent.en_quarantaine = True
+        elif ordre.action == "lever_isolation":
+            agent.en_quarantaine = False
+        elif ordre.action == "bloquer_ip":
             ordre.bloque_jusqua = maintenant + timedelta(minutes=ordre.duree_minutes)
         elif ordre.cible_ordre:
             cible = session.get(Ordre, ordre.cible_ordre)
@@ -282,6 +292,66 @@ async def resultat_de_l_agent(
     )
     session.commit()
     return {"statut": ordre.statut}
+
+
+@routeur.post("/api/ordres/poste")
+def commander_poste(
+    demande: DemandeActionPoste,
+    utilisateur=Depends(exiger_role("gerant", "technicien")),
+    _csrf=Depends(verifier_csrf),
+    session: Session = Depends(obtenir_session),
+):
+    limiter(f"ordre:{utilisateur.nom}", 15, 600)
+    if not verifier_action_sensible(session, utilisateur, demande.code):
+        refuser(session, utilisateur, demande.agent_id, "code incorrect", 403, "Code incorrect")
+    agent = session.execute(
+        select(Agent).where(
+            Agent.agent_id == demande.agent_id,
+            Agent.organisation_id == utilisateur.organisation_id,
+        )
+    ).scalar_one_or_none()
+    if agent is None:
+        raise HTTPException(status_code=404, detail="Agent introuvable")
+    ordre = Ordre(
+        id=str(uuid.uuid4()),
+        organisation_id=utilisateur.organisation_id,
+        agent_id=agent.agent_id,
+        alerte_id=None,
+        action=demande.action,
+        ip="0.0.0.0",
+        duree_minutes=DUREE_MIN,
+        demandeur=utilisateur.nom,
+        remis_avant=datetime.now(timezone.utc) + timedelta(minutes=10),
+    )
+    session.add(ordre)
+    ajouter_audit(
+        session,
+        utilisateur.nom,
+        f"poste_{demande.action}",
+        agent.agent_id,
+        {},
+        organisation_id=utilisateur.organisation_id,
+    )
+    session.commit()
+    return {"ordre_id": ordre.id, "statut": "en_attente"}
+
+
+@routeur.post("/api/agent/quarantaine")
+def signaler_quarantaine_autonome(
+    agent=Depends(agent_authentifie),
+    session: Session = Depends(obtenir_session),
+):
+    agent.en_quarantaine = True
+    ajouter_audit(
+        session,
+        agent.agent_id,
+        "quarantaine_autonome",
+        agent.agent_id,
+        {"raison": "appat_touche"},
+        organisation_id=agent.organisation_id,
+    )
+    session.commit()
+    return {"en_quarantaine": True}
 
 
 def terminer_expires(session):

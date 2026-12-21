@@ -15,7 +15,7 @@ if (Test-Path $Cible) {
 
 New-Item -ItemType Directory -Force (Join-Path $Cible "agent"), (Join-Path $Cible "commun"), (Join-Path $Cible "infra") | Out-Null
 
-foreach ($f in @("agent\agent.py", "agent\collecte.ps1", "agent\fichiers.py", "agent\parefeu.py", "agent\tampon.py", "agent\maj_client.py")) {
+foreach ($f in @("agent\agent.py", "agent\bouclier.py", "agent\collecte.ps1", "agent\fichiers.py", "agent\parefeu.py", "agent\tampon.py", "agent\maj_client.py")) {
     Copy-Item (Join-Path $Racine $f) (Join-Path $Cible $f)
 }
 foreach ($opt in @("agent\ca.pem", "agent\maj_publique.pem")) {

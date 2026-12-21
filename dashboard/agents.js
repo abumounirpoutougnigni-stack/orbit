@@ -10,6 +10,9 @@ const notifRetour = document.getElementById("notif-retour");
 const blocJeton = document.getElementById("bloc-jeton");
 const valeurJeton = document.getElementById("valeur-jeton");
 const btnCopier = document.getElementById("btn-copier-jeton");
+const blocBouclier = document.getElementById("bloc-bouclier");
+const totpBouclier = document.getElementById("totp-bouclier");
+const retourBouclier = document.getElementById("retour-bouclier");
 
 let estTechnicien = false;
 let peutGerer = false;
@@ -34,6 +37,28 @@ btnCopier.addEventListener("click", async () => {
   await navigator.clipboard.writeText(valeurJeton.textContent).catch(() => {});
   btnCopier.textContent = "Copié !";
 });
+
+async function actionBouclier(agentId, action) {
+  retourBouclier.textContent = "";
+  const code = totpBouclier.value.trim();
+  if (code.length !== 6) {
+    retourBouclier.textContent = "Saisissez d'abord un code TOTP à 6 chiffres dans le panneau Bouclier Actif.";
+    return;
+  }
+  const res = await fetch("/api/ordres/poste", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": CSRF_TOKEN },
+    body: JSON.stringify({ agent_id: agentId, action, code }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    retourBouclier.textContent = "Erreur : " + (data.detail || res.status);
+    return;
+  }
+  totpBouclier.value = "";
+  retourBouclier.textContent = "Ordre « " + action + " » envoyé à " + agentId + ".";
+  chargerAgents();
+}
 
 async function revoquerAgent(agentId) {
   const res = await fetch("/api/agents/" + encodeURIComponent(agentId) + "/revoquer", {
@@ -69,21 +94,41 @@ async function chargerAgents() {
         tr.appendChild(cellule(a.nom));
         const tdEtat = document.createElement("td");
         const badge = document.createElement("span");
-        badge.className = a.actif ? "badge ok" : "badge err";
-        badge.textContent = a.actif ? "Actif" : "Révoqué";
+        badge.className = !a.actif ? "badge err" : a.en_quarantaine ? "badge warn" : "badge ok";
+        badge.textContent = !a.actif ? "Révoqué" : a.en_quarantaine ? "Isolé (Quarantaine)" : "Actif";
         tdEtat.appendChild(badge);
         tr.appendChild(tdEtat);
         tr.appendChild(cellule(formaterDate(a.derniere_activite)));
 
         const tdAction = document.createElement("td");
+        if (peutGerer && a.actif) {
+          const btnQuar = document.createElement("button");
+          btnQuar.type = "button";
+          btnQuar.className = a.en_quarantaine ? "secondary" : "danger";
+          btnQuar.textContent = a.en_quarantaine ? "Lever quarantaine" : "Isoler";
+          btnQuar.addEventListener("click", () =>
+            actionBouclier(a.agent_id, a.en_quarantaine ? "lever_isolation" : "isoler_poste")
+          );
+          tdAction.appendChild(btnQuar);
+
+          const btnRest = document.createElement("button");
+          btnRest.type = "button";
+          btnRest.className = "secondary";
+          btnRest.style.marginLeft = "6px";
+          btnRest.textContent = "Restaurer coffre";
+          btnRest.addEventListener("click", () => actionBouclier(a.agent_id, "restaurer_coffre"));
+          tdAction.appendChild(btnRest);
+        }
         if (estTechnicien && a.actif) {
           const btn = document.createElement("button");
           btn.type = "button";
           btn.className = "danger";
+          btn.style.marginLeft = "6px";
           btn.textContent = "Révoquer";
           btn.addEventListener("click", () => revoquerAgent(a.agent_id));
           tdAction.appendChild(btn);
-        } else {
+        }
+        if (!tdAction.childElementCount) {
           tdAction.textContent = "-";
         }
         tr.appendChild(tdAction);
@@ -141,6 +186,7 @@ formNotif.addEventListener("submit", async (e) => {
   if (peutGerer) {
     btnZip.hidden = false;
     blocInstallateur.hidden = false;
+    blocBouclier.hidden = false;
     btnJeton.hidden = false;
     btnJeton.addEventListener("click", creerJeton);
     blocNotif.hidden = false;
