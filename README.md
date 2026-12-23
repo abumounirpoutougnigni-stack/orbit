@@ -1,65 +1,94 @@
 # Orbit
 
-**Orbit** est un mini-SIEM léger et sécurisé, conçu pour les PME (notamment à Douala) ne disposant pas d’équipe informatique dédiée et confrontées à des contraintes matérielles (PC de 8 Go sans machine virtuelle) et de connectivité (coupures réseau et électriques).
+**Orbit** est une plateforme de supervision cybersécurité (mini-SIEM & EDR léger) conçue pour les PME ne disposant pas d’équipe informatique dédiée, avec un déploiement **budget 0 FCFA** (Python Embeddable signé PSF, Let’s Encrypt / Cloudflare Tunnel, Ed25519).
 
 ---
 
-## 1. Fonctionnalités complètes (Jalons 1 à 6)
+## 1. Fonctionnalités principales
 
-1. **Collecte Windows & résilience (`agent/`)** :
-   - Lecture des échecs de connexion (`4625`) via PowerShell (`collecte.ps1`).
-   - Surveillance du dossier sensible (`DOSSIER_SURVEILLE`, `watchdog`, SHA-256 et entropie) contre le chiffrement massif (`T1486`).
-   - Tampon hors-ligne SQLite (`tampon.db`) pour ne perdre aucun événement lors des coupures réseau.
-2. **Détection, catalogue & notifications (`serveur/`, `catalogue/`)** :
-   - 3 règles YAML mesurées : force brute (`T1110`), chiffrement massif (`T1486`), agent silencieux (`T1562`).
-   - Messages en français clair sans IA générative (`catalogue/messages.yaml`).
-   - Notification Telegram avec niveau de gravité uniquement (`[CRITIQUE]`, `[HAUTE]`, etc.), sans fuite de données.
-3. **Sécurité de bout en bout (`commun/`, `serveur/`)** :
-   - Transport HTTPS (`mkcert` en labo, `agent/ca.pem`).
-   - Enrôlement par jeton à usage unique et envois signés en HMAC-SHA256 + anti-rejeu (`nonces` + fenêtre 5 min).
-   - Connexion dashboard par mot de passe Argon2 + TOTP (QR code local) + codes de secours + verrouillage après 5 échecs.
-   - En-têtes CSP stricts (0 script/style intégré), protection CSRF, `textContent` uniquement.
-4. **Réponse sécurisée & audit (`agent/parefeu.py`, `serveur/app/ordres.py`, `chaine.py`)** :
-   - Ordres `bloquer_ip` et `lever_blocage` signés, récupérés en *pull* par l’agent, validés deux fois (`commun/ordres.py`), exécutés via `netsh` avec arguments séparés.
-   - Code TOTP neuf obligatoire, adresses protégées, plafond de 5 blocages actifs et expiration automatique.
-   - Journal d’audit chaîné par SHA-256 avec vérification d’intégrité.
+1. **Multi-tenant SaaS & Landing Page (`serveur/`, `site/`, `dashboard/`)** :
+   - **Landing Page** (`/site/`), **inscription PME** (`/site/inscription.html`) avec essai 14 jours, QR Code TOTP + 6 codes de secours, et **documentation intégrée** (`/site/docs.html`).
+   - **Cloisonnement strict** par `organisation_id` + *Row-Level Security (RLS)* PostgreSQL, chaîne d’audit SHA-256 et notifications Telegram indépendantes par entreprise.
+   - **Console Super-Admin** (`/admin.html`) : gestion des PME, quotas, suspension immédiate, prolongation d’essai, activation d’abonnement, détails utilisateurs/agents/dossiers.
+2. **Collecte Windows, Dossiers sensibles & Bouclier Actif (`agent/`)** :
+   - Événements Windows (`4625`, `4624`, `4720`, `4732`, `1102`) + surveillance dynamique de **dossiers et fichiers sensibles** (`/dossiers.html`, synchronisés sous 30 s).
+   - **Bouclier Actif Anti-Rançongiciel (`agent/bouclier.py`)** :
+     - **Appâts Canary** (`~00_orbit_confidentiel.tmp`) -> règle CRITIQUE `canary-appat-01`.
+     - **Coffre-Fort local `SYSTEM`** (`C:\ProgramData\OrbitVault`) conservant des copies saines (refuse les fichiers à forte entropie >= 7.2) avec restauration en 1 clic.
+     - **Quarantaine réseau autonome (< 1 s)** via `netsh` (isole le PC tout en gardant la liaison vers le serveur Orbit).
+   - Tampon hors-ligne SQLite (`agent/tampon.db`) et auto-mise à jour signée en **Ed25519** (`agent/maj_client.py`).
+3. **Catalogue de 8 règles & notifications (`catalogue/`, `notification.py`)** :
+   - Force brute (`T1110`), connexion après échecs (`T1078`), création de compte (`T1136`), ajout groupe admin (`T1098`), journal effacé (`T1070`), chiffrement massif (`T1486`), appât Canary (`T1486`), machine silencieuse (`T1562`).
+   - Cyber-Score sur 100, messages neutres Telegram avec niveau de gravité (`[CRITIQUE]`, `[HAUTE]`…).
+4. **Sécurité de bout en bout & pare-feu (`commun/`, `serveur/`, `agent/parefeu.py`)** :
+   - Zéro port entrant côté PME, requêtes agent signées HMAC-SHA256 + anti-rejeu.
+   - Argon2 + TOTP neuf obligatoire pour les actions sensibles (blocage IP, quarantaine, restauration, réglages règles/Telegram), CSRF, CSP stricte.
 
 ---
 
-## 2. Lancement rapide
+## 2. Lancement rapide (Serveur local)
 
 1. **Activer l’environnement et installer les dépendances** :
    ```powershell
    .venv\Scripts\activate
    pip install -r requirements.txt
    ```
-2. **Créer son utilisateur avec QR code TOTP** :
+2. **Configurer `.env`** (copier `.env.example` en `.env` et renseigner `DATABASE_URL`, `CLE_FERNET`, `CLE_AGENTS`, `TELEGRAM_BOT_TOKEN`).
+3. **Créer un compte Super-Admin dédié** :
    ```powershell
-   python -m serveur.creer_utilisateur --nom mounir --role technicien
+   python -m serveur.promouvoir_superadmin admin
    ```
-3. **Protéger le serveur et la passerelle** :
+4. **Préparer l’archive autonome 0 FCFA (`Orbit-Agent-modele.zip`)** :
    ```powershell
-   python -m serveur.proteger 192.168.1.216 "serveur"
-   python -m serveur.proteger 192.168.1.1 "passerelle"
+   powershell -ExecutionPolicy Bypass -File infra\preparer-kit-agent.ps1 -AvecPythonEmbed -Zip
    ```
-4. **Lancer le serveur HTTPS** :
+5. **Lancer le serveur HTTPS** :
    ```powershell
-   uvicorn serveur.app.main:app --host 127.0.0.1 --port 8000 --ssl-keyfile serveur\certs\serveur-key.pem --ssl-certfile serveur\certs\serveur.pem
+   uvicorn serveur.app.main:app --host 0.0.0.0 --port 8000 --ssl-keyfile serveur\certs\serveur-key.pem --ssl-certfile serveur\certs\serveur.pem
    ```
-5. **Enrôler et lancer l’agent (PowerShell Administrateur)** :
-   ```powershell
-   python agent\agent.py --enroler LE_JETON
-   python agent\agent.py
-   ```
-6. **Ouvrir le dashboard** : `https://localhost:8000/alertes.html`
+6. **Accès web** :
+   - Landing Page : `https://localhost:8000/site/`
+   - Documentation : `https://localhost:8000/site/docs.html`
+   - Connexion : `https://localhost:8000/connexion.html`
 
 ---
 
-## 3. Tests automatiques et simulations
+## 3. Exposer Orbit sur Internet sans VPS (Cloudflare Tunnel)
+
+Pour tester ou démontrer Orbit en HTTPS public (certificat reconnu nativement par Windows, sans ouvrir de port sur votre box ni acheter de VPS) :
+
+1. **Installer `cloudflared`** (une seule fois) :
+   ```powershell
+   winget install --id Cloudflare.cloudflared -e
+   ```
+2. **Lancer le tunnel** (dans un terminal dédié qui reste ouvert) :
+   ```powershell
+   cloudflared tunnel --url https://127.0.0.1:8000 --no-tls-verify
+   ```
+3. **Mettre l’URL affichée dans `.env`** puis redémarrer `uvicorn` :
+   ```ini
+   URL_PUBLIQUE_API=https://xxxx-yyyy.trycloudflare.com
+   ```
+   Les `.zip` téléchargés depuis `/agents.html` pointeront automatiquement vers cette URL publique (sans nécessiter `agent/ca.pem`).
+
+---
+
+## 4. Mises à jour automatiques Ed25519 & Déploiement VPS
+
+- **Signer une mise à jour agent** (clé privée gardée hors ligne dans `dist/maj_privee.pem`) :
+  ```powershell
+  python -m infra.signer_maj generer-cles
+  python -m infra.signer_maj signer dist\Orbit-Agent-modele.zip 0.7.0
+  ```
+- **Guides détaillés** :
+  - Déploiement VPS Ubuntu + Caddy (Let’s Encrypt) : [docs/deploiement-vps.md](docs/deploiement-vps.md)
+  - Déploiement sur-site PME : [docs/deploiement-pme.md](docs/deploiement-pme.md)
+  - Architecture SaaS 0 FCFA : [docs/plan-saas-0fcfa.md](docs/plan-saas-0fcfa.md)
+
+---
+
+## 5. Tests automatisés
 
 ```powershell
 python -m pytest tests -q
-python tests\simuler_attaque.py 203.0.113.50
-python tests\simuler_rancongiciel.py
-python tests\tester_refus_protocole.py
 ```

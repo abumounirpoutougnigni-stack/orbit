@@ -184,6 +184,12 @@
                 <td>Modifications/renommages massifs de fichiers ou hausse brutale d’entropie (chiffrement).</td>
               </tr>
               <tr>
+                <td><code>canary-appat-01</code></td>
+                <td>T1486</td>
+                <td>Critique</td>
+                <td>Altération du fichier leurre invisible <code>~00_orbit_confidentiel.tmp</code> (déclenche la quarantaine autonome).</td>
+              </tr>
+              <tr>
                 <td><code>agent-silencieux-01</code></td>
                 <td>T1562</td>
                 <td>Moyenne</td>
@@ -194,7 +200,14 @@
         </article>
 
         <article id="blocages">
-          <h2>6. Réponse aux incidents, Blocage IP &amp; Adresses protégées</h2>
+          <h2>6. Bouclier Actif, Blocage IP &amp; Quarantaine</h2>
+          <h3>Bouclier Actif Anti-Rançongiciel (Canary + Coffre-Fort SYSTEM)</h3>
+          <ul>
+            <li><strong>Fichiers appâts</strong> : un fichier leurre caché (<code>~00_orbit_confidentiel.tmp</code>) est déposé dans chaque dossier surveillé. S’il est modifié ou renommé, l’agent déclenche immédiatement la <strong>quarantaine réseau autonome</strong> (en conservant uniquement la liaison vers le serveur Orbit) et envoie l’alerte CRITIQUE.</li>
+            <li><strong>Coffre-Fort local</strong> : les copies saines des fichiers surveillés sont conservées dans <code>C:\ProgramData\OrbitVault</code> (ACL restreinte à <code>SYSTEM</code> et <code>Administrateurs</code>). Depuis <strong>Agents</strong>, le bouton <strong>Restaurer coffre</strong> (validé par TOTP) remet en place les fichiers sains.</li>
+            <li><strong>Quarantaine manuelle</strong> : depuis <strong>Agents</strong>, vous pouvez aussi <strong>Isoler</strong> ou <strong>Lever quarantaine</strong> sur n’importe quel poste en 1 clic (TOTP neuf requis).</li>
+          </ul>
+          <h3>Blocage IP &amp; Adresses protégées</h3>
           <ul>
             <li><strong>Adresses protégées</strong> (<strong>Protégées</strong>) : ajoutez vos passerelles (ex. <code>192.168.1.1/32</code>), serveurs ou plages internes. Orbit refuse automatiquement tout blocage sur ces adresses, les boucles locales (<code>127.0.0.1</code>) et les plages réservées.</li>
             <li><strong>Créer un blocage</strong> : depuis le détail d’une alerte contenant une IP source, choisissez la durée (de <strong>15 minutes</strong> à <strong>1440 minutes / 24 h</strong>) et validez avec un code TOTP neuf.</li>
