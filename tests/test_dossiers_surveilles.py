@@ -14,7 +14,7 @@ os.environ.setdefault("CLE_FERNET", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 os.environ.setdefault("CLE_AGENTS", "00" * 32)
 
 from agent.bouclier import CoffreFort
-from agent.fichiers import GestionnaireSurveillance
+from agent.fichiers import GestionnaireSurveillance, resoudre_chemins
 from serveur.app.acces import _DERNIERS_CODES_TOTP, chiffrer_totp, hacher_mot_de_passe
 from serveur.app.admin_saas import apercu_plateforme, details_organisation
 from serveur.app.db import ORGANISATION_DEFAUT, Agent, Base, Organisation, Utilisateur
@@ -180,3 +180,15 @@ def test_gestionnaire_surveillance_dossier_et_fichier_isole(tmp_path):
                 assert e["champs"]["dossier"] == "Secret"
     finally:
         g.arreter()
+
+
+def test_resoudre_chemins_alias_fr_et_profils(tmp_path):
+    users = tmp_path / "Users"
+    dl = users / "pam20" / "Downloads"
+    dl.mkdir(parents=True)
+    f = dl / "test.txt"
+    f.write_text("ok", encoding="utf-8")
+
+    # Chemin saisi en français avec un autre nom d'utilisateur ("User") -> trouve pam20\Downloads\test.txt
+    trouves = resoudre_chemins(r"C:\Users\User\Téléchargements\test.txt", dossier_utilisateurs=users)
+    assert trouves == [f]

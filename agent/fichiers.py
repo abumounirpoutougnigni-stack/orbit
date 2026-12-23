@@ -17,6 +17,58 @@ except ImportError:
 
 TAILLE_ECHANTILLON = 65536
 SEUIL_ENTROPIE = 7.2
+ALIAS_DOSSIERS = {
+    "téléchargements": "Downloads",
+    "telechargements": "Downloads",
+    "bureau": "Desktop",
+    "mes documents": "Documents",
+    "images": "Pictures",
+    "musique": "Music",
+    "vidéos": "Videos",
+    "videos": "Videos",
+}
+
+
+def _traduire_alias(chemin_str: str) -> str:
+    parties = chemin_str.replace("/", "\\").split("\\")
+    return "\\".join(ALIAS_DOSSIERS.get(p.lower(), p) for p in parties)
+
+
+def resoudre_chemins(chemin_str: str, dossier_utilisateurs: Path | None = None) -> list[Path]:
+    """Résout un chemin même s'il utilise un nom affiché FR (Téléchargements -> Downloads) ou un autre profil."""
+    brut = os.path.expandvars(chemin_str.strip())
+    p = Path(brut)
+    if p.exists():
+        return [p]
+
+    traduit = _traduire_alias(brut)
+    p_trad = Path(traduit)
+    if p_trad.exists():
+        return [p_trad]
+
+    # Extraire un sous-chemin relatif après C:\Users\<nom>\ ou %USERPROFILE%\ ou ~\
+    norm = traduit.replace("/", "\\")
+    sous_chemin = None
+    lower = norm.lower()
+    if ":users\\" in lower.replace("\\users\\", ":users\\"):
+        idx = lower.find("\\users\\")
+        if idx != -1:
+            reste = norm[idx + 7 :].split("\\", 1)
+            if len(reste) == 2:
+                sous_chemin = reste[1]
+    elif norm.startswith("~\\"):
+        sous_chemin = norm[2:]
+
+    racine_users = dossier_utilisateurs or Path(r"C:\Users")
+    trouves: list[Path] = []
+    if sous_chemin and racine_users.is_dir():
+        for profil in racine_users.iterdir():
+            if not profil.is_dir() or profil.name.lower() in ("default", "default user", "all users"):
+                continue
+            candidat = profil / sous_chemin.replace("\\", "/")
+            if candidat.exists():
+                trouves.append(candidat)
+    return trouves
 
 
 def empreinte_sha256(chemin: Path) -> str:
@@ -177,32 +229,30 @@ class GestionnaireSurveillance:
         planifies = 0
 
         for chemin_str, libelle, autorises in normalisees:
-            p = Path(chemin_str)
-            if not p.exists():
-                continue
-            if p.is_dir():
-                placer_appat(p)
-                self.coffre.sauvegarder_dossier(p)
-                obs.schedule(
-                    _ObservateurFichiers(
-                        self.agent_id, p, self.file, None, libelle, list(autorises), self.coffre, self.on_appat
-                    ),
-                    str(p),
-                    recursive=True,
-                )
-                planifies += 1
-                actifs.append(str(p))
-            elif p.is_file():
-                self.coffre.sauvegarder_fichier(p, p.parent, entropie=0.0)
-                obs.schedule(
-                    _ObservateurFichiers(
-                        self.agent_id, p.parent, self.file, p, libelle, list(autorises), self.coffre, self.on_appat
-                    ),
-                    str(p.parent),
-                    recursive=False,
-                )
-                planifies += 1
-                actifs.append(str(p))
+            for p in resoudre_chemins(chemin_str):
+                if p.is_dir():
+                    placer_appat(p)
+                    self.coffre.sauvegarder_dossier(p)
+                    obs.schedule(
+                        _ObservateurFichiers(
+                            self.agent_id, p, self.file, None, libelle, list(autorises), self.coffre, self.on_appat
+                        ),
+                        str(p),
+                        recursive=True,
+                    )
+                    planifies += 1
+                    actifs.append(str(p))
+                elif p.is_file():
+                    self.coffre.sauvegarder_fichier(p, p.parent, entropie=0.0)
+                    obs.schedule(
+                        _ObservateurFichiers(
+                            self.agent_id, p.parent, self.file, p, libelle, list(autorises), self.coffre, self.on_appat
+                        ),
+                        str(p.parent),
+                        recursive=False,
+                    )
+                    planifies += 1
+                    actifs.append(str(p))
 
         if planifies > 0:
             obs.start()
