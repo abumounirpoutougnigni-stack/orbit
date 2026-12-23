@@ -196,6 +196,17 @@ def _construire_zip_installateur(jeton: str, serveur_url: str, intervalle: int) 
     return tampon
 
 
+def _resoudre_url_publique(request: Request) -> str:
+    entetes = getattr(request, "headers", {}) or {}
+    hote_transfere = (entetes.get("x-forwarded-host") or entetes.get("host") or "").split(",")[0].strip()
+    proto = (entetes.get("x-forwarded-proto") or "").split(",")[0].strip() or "https"
+    if hote_transfere:
+        url_requete = f"{proto}://{hote_transfere}".rstrip("/")
+        if _est_url_publique(url_requete):
+            return url_requete
+    return (os.getenv("URL_PUBLIQUE_API") or str(request.base_url)).rstrip("/")
+
+
 @routeur.get("/api/agents/telecharger-installateur")
 def telecharger_installateur(
     request: Request,
@@ -218,7 +229,7 @@ def telecharger_installateur(
         )
     )
 
-    serveur_url = (os.getenv("URL_PUBLIQUE_API") or str(request.base_url)).rstrip("/")
+    serveur_url = _resoudre_url_publique(request)
     tampon = _construire_zip_installateur(jeton, serveur_url, org.intervalle_secondes)
 
     ajouter_audit(
