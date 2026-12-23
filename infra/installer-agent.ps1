@@ -12,9 +12,14 @@ $Source = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 
 Write-Host "=== Installation automatisee Orbit Agent ===" -ForegroundColor Cyan
 
-# 1. Copier vers C:\Program Files\Orbit si lance depuis Telechargements / cle USB
+# 1. Arreter un eventuel Orbit-Agent en cours et copier vers C:\Program Files\Orbit
 if (-not $Ici -and ($Source.TrimEnd("\") -ne $DossierCible.TrimEnd("\"))) {
-    Write-Host "[1/6] Copie des fichiers vers $DossierCible ..."
+    Write-Host "[1/6] Arret de l'ancien agent et copie des fichiers vers $DossierCible ..."
+    Stop-ScheduledTask -TaskName "Orbit-Agent" -ErrorAction SilentlyContinue
+    Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
+        Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($DossierCible, [System.StringComparison]::OrdinalIgnoreCase) } |
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    Start-Sleep -Seconds 1
     New-Item -ItemType Directory -Force $DossierCible | Out-Null
     Copy-Item -Path (Join-Path $Source "*") -Destination $DossierCible -Recurse -Force
     $Racine = $DossierCible
