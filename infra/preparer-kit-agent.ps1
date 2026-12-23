@@ -61,8 +61,9 @@ if ($AvecPythonEmbed) {
     New-Item -ItemType Directory -Force $SitePackages | Out-Null
     $PipPy = Join-Path $Racine ".venv\Scripts\python.exe"
     if (-not (Test-Path $PipPy)) { $PipPy = "python" }
-    Write-Host "Installation des dependances agent dans python\Lib\site-packages..." -ForegroundColor Cyan
-    & $PipPy -m pip install -r (Join-Path $Racine "requirements-agent.txt") --target $SitePackages --upgrade -q
+    $PyMinor = ($PythonVersion.Split(".")[0..1] -join ".")
+    Write-Host "Installation des dependances agent (Python $PyMinor) dans python\Lib\site-packages..." -ForegroundColor Cyan
+    & $PipPy -m pip install -r (Join-Path $Racine "requirements-agent.txt") --target $SitePackages --python-version $PyMinor --platform win_amd64 --only-binary=:all: --upgrade -q
 }
 
 if ($Zip) {

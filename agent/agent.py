@@ -17,7 +17,12 @@ sys.path.insert(0, str(DOSSIER))
 
 from commun.signature import signer  # noqa: E402
 from fichiers import GestionnaireSurveillance  # noqa: E402
-from maj_client import appliquer_mise_a_jour  # noqa: E402
+
+try:
+    from maj_client import appliquer_mise_a_jour  # noqa: E402
+except ImportError as _err_maj:
+    appliquer_mise_a_jour = None
+    print(f"Auto-mise à jour désactivée ({_err_maj})", file=sys.stderr)
 from parefeu import (  # noqa: E402
     activer_quarantaine_reseau,
     adresses_locales_protegees,
@@ -223,7 +228,7 @@ def synchroniser_dossiers(identite, gestionnaire: GestionnaireSurveillance):
 
 
 def verifier_et_appliquer_maj(identite, redemarrer: bool = True) -> bool:
-    if not FICHIER_CLE_MAJ.exists():
+    if appliquer_mise_a_jour is None or not FICHIER_CLE_MAJ.exists():
         return False
     info = requete_signee(identite, "GET", "/api/agent/mise-a-jour")
     if not info.get("disponible"):
