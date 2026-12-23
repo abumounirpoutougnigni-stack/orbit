@@ -85,6 +85,7 @@ if (Test-Path $PyEmbed) {
 }
 
 # 6. Enrolement automatique (jeton_installation.txt ou parametre -Jeton)
+Write-Host "[5/6] Serveur cible : $ServeurUrl"
 $FichierJeton = Join-Path $Racine "jeton_installation.txt"
 if (-not (Test-Path "agent\secret.json")) {
     if (Test-Path $FichierJeton) {
@@ -94,6 +95,9 @@ if (-not (Test-Path "agent\secret.json")) {
         if (-not $Jeton) { $Jeton = Read-Host "Jeton d'enrolement" }
         Write-Host "[5/6] Enrolement du poste..."
         & $Py "agent\agent.py" --enroler $Jeton
+    }
+    if ($LASTEXITCODE -ne 0) {
+        throw "L'enrolement a echoue (verifiez que SERVEUR_URL=$ServeurUrl est joignable)."
     }
 } else {
     Write-Host "[5/6] Poste deja enrole (agent\secret.json present)."

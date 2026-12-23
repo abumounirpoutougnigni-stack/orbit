@@ -25,7 +25,7 @@ from parefeu import (  # noqa: E402
 )
 from tampon import compter, empiler, lire_lot, supprimer  # noqa: E402
 
-load_dotenv()
+load_dotenv(RACINE / ".env", override=True)
 
 SERVEUR = os.getenv("SERVEUR_URL", "https://127.0.0.1:8000").rstrip("/")
 INTERVALLE = int(os.getenv("INTERVALLE_SECONDES", "5"))
